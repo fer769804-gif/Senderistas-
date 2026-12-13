@@ -1,0 +1,2931 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#F97316" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="description" content="RutasVivas GT - Pasaporte digital de senderismo, mapas GPS, tracks GPX y comunidad en Guatemala." />
+  <title>RutasVivas GT ☀️ • Senderismo GPS, GPX & Pasaporte</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Supabase JS SDK v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Google Fonts: Outfit & Nunito -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet">
+
+  <!-- FontAwesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Leaflet.js CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- Canvas Confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Nunito', 'sans-serif'],
+            display: ['Outfit', 'sans-serif'],
+          },
+          colors: {
+            suncream: '#FFFDF7',
+            sunrise: {
+              400: '#FB923C',
+              500: '#F97316',
+              600: '#EA580C',
+            },
+            sunyellow: {
+              300: '#FDE047',
+              400: '#FACC15',
+              500: '#EAB308',
+            },
+            meadow: {
+              400: '#34D399',
+              500: '#10B981',
+              600: '#059669',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: linear-gradient(135deg, #FEF3C7 0%, #DCFCE7 50%, #E0F2FE 100%);
+      font-family: 'Nunito', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    #app-shell {
+      max-width: 460px;
+      height: 100dvh;
+      margin: 0 auto;
+      background-color: #FFFDF7;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 25px 60px -15px rgba(249, 115, 22, 0.25), 0 10px 30px -10px rgba(16, 185, 129, 0.2);
+    }
+
+    .leaflet-container {
+      font-family: 'Nunito', sans-serif !important;
+      z-index: 10;
+      background-color: #e0f2fe !important;
+    }
+
+    .leaflet-control-attribution {
+      font-size: 9px !important;
+      background: rgba(255, 253, 247, 0.85) !important;
+      border-radius: 10px 0 0 0;
+    }
+
+    .leaflet-control-zoom {
+      border: none !important;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1) !important;
+      margin-top: 120px !important;
+      margin-right: 12px !important;
+    }
+
+    .leaflet-control-zoom a {
+      border-radius: 14px !important;
+      margin-bottom: 6px !important;
+      background-color: #ffffff !important;
+      color: #059669 !important;
+      font-weight: 800 !important;
+      border: 2px solid #ecfdf5 !important;
+    }
+
+    .custom-leaflet-icon {
+      background: transparent;
+      border: none;
+    }
+
+    .marker-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.24);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .marker-badge:hover {
+      transform: scale(1.16);
+    }
+
+    .bottom-sheet {
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .bottom-sheet.closed {
+      transform: translateY(105%);
+      pointer-events: none;
+    }
+
+    .bottom-sheet.open {
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    @keyframes gpsPulse {
+      0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.65); }
+      70% { box-shadow: 0 0 0 14px rgba(249, 115, 22, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0); }
+    }
+
+    .gps-pulse {
+      animation: gpsPulse 1.8s infinite;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+
+<div id="app-shell">
+
+  <!-- ===================================================================== -->
+  <!-- PANTALLA DE CARGA INICIAL (VERIFICANDO SESIÓN SUPABASE)               -->
+  <!-- ===================================================================== -->
+  <div id="env-loading" class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-amber-50 via-suncream to-emerald-50 p-6 text-center">
+    <div class="w-16 h-16 rounded-3xl bg-gradient-to-br from-sunrise-500 to-sunyellow-400 flex items-center justify-center text-3xl shadow-xl animate-bounce mb-4">
+      🏔️
+    </div>
+    <h2 class="font-display font-black text-xl text-slate-900">RutasVivas GT</h2>
+    <p class="text-xs font-bold text-emerald-700 mt-1">Conectando con la nube de senderistas...</p>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ENTORNO 1: INICIO / REGISTRO / LOGIN REAL CON SUPABASE                -->
+  <!-- ===================================================================== -->
+  <div id="env-auth" class="hidden w-full h-full overflow-y-auto no-scrollbar bg-gradient-to-b from-amber-50 via-suncream to-emerald-50 flex flex-col justify-between p-4">
+    <div>
+      <!-- Hero Alegre -->
+      <div class="rounded-3xl bg-gradient-to-br from-sunrise-500 via-amber-400 to-sunyellow-300 p-5 text-white shadow-xl shadow-orange-400/25 relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="w-11 h-11 rounded-2xl bg-white/25 border-2 border-white flex items-center justify-center text-2xl shadow-xs">
+              🏔️
+            </div>
+            <div>
+              <h1 class="font-display font-black text-2xl tracking-tight leading-none">RutasVivas GT</h1>
+              <p class="text-[11px] font-extrabold text-amber-50 mt-0.5">Pasaporte GPS, Tracks GPX & Comunidad ☀️</p>
+            </div>
+          </div>
+          <span id="supabase-status-badge" class="text-[10px] font-black bg-emerald-900/85 text-emerald-300 px-2.5 py-1 rounded-full flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Nube OK
+          </span>
+        </div>
+
+        <p class="text-xs font-bold text-white/95 mt-3 leading-relaxed">
+          Conquista volcanes, miradores y senderos de Guatemala, sube y descarga tracks .GPX reales y guarda tu pasaporte en la nube.
+        </p>
+
+        <div class="grid grid-cols-3 gap-2 mt-3.5 text-center">
+          <div class="bg-white/20 backdrop-blur-xs rounded-2xl p-2">
+            <span id="auth-stat-users" class="font-display font-black text-base block">--</span>
+            <span class="text-[10px] font-bold text-amber-50">Senderistas</span>
+          </div>
+          <div class="bg-white/20 backdrop-blur-xs rounded-2xl p-2">
+            <span id="auth-stat-routes" class="font-display font-black text-base block">6+</span>
+            <span class="text-[10px] font-bold text-amber-50">Rutas GPX</span>
+          </div>
+          <div class="bg-white/20 backdrop-blur-xs rounded-2xl p-2">
+            <span class="font-display font-black text-base block">Cloud</span>
+            <span class="text-[10px] font-bold text-amber-50">Supabase</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Selector Pestaña: Crear Cuenta vs Iniciar Sesión -->
+      <div class="mt-4 bg-white p-1.5 rounded-2xl border border-amber-200 shadow-xs grid grid-cols-2 gap-1.5">
+        <button id="tab-auth-register" onclick="switchAuthMode('register')" class="py-2.5 rounded-xl font-display font-black text-xs bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm transition">
+          ✨ Crear mi cuenta
+        </button>
+        <button id="tab-auth-login" onclick="switchAuthMode('login')" class="py-2.5 rounded-xl font-display font-black text-xs text-slate-500 hover:bg-amber-50 transition">
+          🔑 Iniciar sesión
+        </button>
+      </div>
+
+      <!-- Mensaje de alerta / feedback en formulario -->
+      <div id="auth-feedback-box" class="hidden mt-3 p-3 rounded-2xl text-xs font-extrabold border"></div>
+
+      <!-- FORMULARIO 1: REGISTRO REAL EN SUPABASE -->
+      <form id="form-register" onsubmit="handleRegisterSupabase(event)" class="mt-3 bg-white rounded-3xl p-4 border-2 border-emerald-200/80 shadow-md space-y-3">
+        <div>
+          <label class="block text-[11px] font-black text-slate-700 mb-1">Elige tu avatar de montaña</label>
+          <div id="avatar-picker" class="grid grid-cols-6 gap-1.5">
+            <button type="button" onclick="selectRegAvatar('🥾', this)" class="avatar-opt py-2 rounded-xl bg-amber-100 border-2 border-sunrise-500 text-lg">🥾</button>
+            <button type="button" onclick="selectRegAvatar('🌋', this)" class="avatar-opt py-2 rounded-xl bg-slate-50 border border-slate-200 text-lg">🌋</button>
+            <button type="button" onclick="selectRegAvatar('🧭', this)" class="avatar-opt py-2 rounded-xl bg-slate-50 border border-slate-200 text-lg">🧭</button>
+            <button type="button" onclick="selectRegAvatar('🌲', this)" class="avatar-opt py-2 rounded-xl bg-slate-50 border border-slate-200 text-lg">🌲</button>
+            <button type="button" onclick="selectRegAvatar('☀️', this)" class="avatar-opt py-2 rounded-xl bg-slate-50 border border-slate-200 text-lg">☀️</button>
+            <button type="button" onclick="selectRegAvatar('🦅', this)" class="avatar-opt py-2 rounded-xl bg-slate-50 border border-slate-200 text-lg">🦅</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-extrabold text-slate-700 mb-1">Nombre completo *</label>
+            <input id="reg-name" type="text" required placeholder="Ej. José Morales" class="w-full px-3 py-2 rounded-xl border-2 border-slate-200 text-xs font-bold focus:outline-none focus:border-emerald-400" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-extrabold text-slate-700 mb-1">@usuario *</label>
+            <input id="reg-handle" type="text" required placeholder="jose_trail" class="w-full px-3 py-2 rounded-xl border-2 border-slate-200 text-xs font-bold focus:outline-none focus:border-emerald-400" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-extrabold text-slate-700 mb-1">Departamento / Ciudad</label>
+            <select id="reg-city" class="w-full px-2.5 py-2 rounded-xl border-2 border-slate-200 text-xs font-bold bg-white focus:outline-none focus:border-emerald-400">
+              <option value="Gualán, Zacapa">Gualán, Zacapa</option>
+              <option value="Ciudad de Guatemala">Ciudad de Guatemala</option>
+              <option value="Antigua, Sacatepéquez">Antigua, Sacatepéquez</option>
+              <option value="Panajachel, Sololá">Panajachel, Sololá</option>
+              <option value="Quetzaltenango">Quetzaltenango</option>
+              <option value="Cobán, Alta Verapaz">Cobán, Alta Verapaz</option>
+              <option value="Chiquimula">Chiquimula</option>
+              <option value="Huehuetenango">Huehuetenango</option>
+              <option value="San Marcos">San Marcos</option>
+              <option value="Izabal">Izabal</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-extrabold text-slate-700 mb-1">Nivel senderista</label>
+            <select id="reg-level" class="w-full px-2.5 py-2 rounded-xl border-2 border-slate-200 text-xs font-bold bg-white focus:outline-none focus:border-emerald-400">
+              <option value="Principiante 🌱">Principiante 🌱</option>
+              <option value="Intermedio 🥾">Intermedio 🥾</option>
+              <option value="Montañista Pro ⛰️">Montañista Pro ⛰️</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-extrabold text-slate-700 mb-1">Correo electrónico *</label>
+          <input id="reg-email" type="email" required placeholder="tu.correo@ejemplo.com" class="w-full px-3 py-2 rounded-xl border-2 border-slate-200 text-xs font-bold focus:outline-none focus:border-emerald-400" />
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-extrabold text-slate-700 mb-1">Contraseña (mín. 6 caracteres) *</label>
+          <input id="reg-password" type="password" required minlength="6" placeholder="••••••••" class="w-full px-3 py-2 rounded-xl border-2 border-slate-200 text-xs font-bold focus:outline-none focus:border-emerald-400" />
+        </div>
+
+        <button id="btn-submit-register" type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sunrise-500 via-amber-500 to-sunyellow-400 hover:from-sunrise-600 hover:to-sunyellow-500 text-white font-display font-black text-sm shadow-lg shadow-orange-400/30 transition active:scale-95">
+          Crear mi Pasaporte en la Nube 🚀
+        </button>
+      </form>
+
+      <!-- FORMULARIO 2: INICIAR SESIÓN REAL CON SUPABASE -->
+      <form id="form-login" onsubmit="handleLoginSupabase(event)" class="hidden mt-3 bg-white rounded-3xl p-4 border-2 border-amber-200 shadow-md space-y-3">
+        <div>
+          <label class="block text-[11px] font-extrabold text-slate-700 mb-1">Correo electrónico</label>
+          <input id="login-email" type="email" required placeholder="tu.correo@ejemplo.com" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 text-xs font-bold focus:outline-none focus:border-sunrise-400" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-extrabold text-slate-700 mb-1">Contraseña</label>
+          <input id="login-password" type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 text-xs font-bold focus:outline-none focus:border-sunrise-400" />
+        </div>
+        <button id="btn-submit-login" type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-display font-black text-sm shadow-lg transition active:scale-95">
+          Entrar a RutasVivas GT ☀️
+        </button>
+        <p class="text-[11px] text-center text-slate-500">
+          ¿Eres administrador? Inicia sesión con tu correo de administrador y se abrirá tu panel automáticamente.
+        </p>
+      </form>
+    </div>
+
+    <!-- Modo Demo opcional sin cuenta -->
+    <div class="mt-4 pt-3 border-t border-amber-200/80">
+      <button onclick="enterGuestDemoMode()" class="w-full py-2.5 px-3 rounded-2xl bg-white hover:bg-amber-50 border border-amber-300 text-slate-700 font-extrabold text-xs flex items-center justify-center gap-1.5 transition active:scale-95">
+        <span>👀</span> Explorar en Modo Demo (sin guardar en la nube)
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ENTORNO 2: APLICACIÓN DEL SENDERISTA (PERFIL USUARIO)                 -->
+  <!-- ===================================================================== -->
+  <div id="env-hiker" class="hidden w-full h-full flex flex-col overflow-hidden">
+    <!-- Cabecera Superior Senderista -->
+    <header class="z-30 px-3.5 pt-3 pb-2.5 bg-gradient-to-r from-amber-50 via-suncream to-emerald-50 border-b border-amber-200/70 shrink-0">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <div id="hiker-header-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-sunrise-500 via-amber-400 to-sunyellow-300 flex items-center justify-center shadow-md text-xl shrink-0">
+            🥾
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h1 id="hiker-header-name" class="font-display font-black text-sm text-slate-900 truncate">Senderista</h1>
+              <span id="pro-pill" class="hidden text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-gradient-to-r from-sunrise-500 to-sunyellow-400 text-white shrink-0">PRO</span>
+              <span id="guest-pill" class="hidden text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 shrink-0">DEMO</span>
+            </div>
+            <p id="hiker-header-handle" class="text-[11px] font-bold text-emerald-700 truncate">@usuario • Guatemala</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="live-rec-indicator" onclick="switchTab('grabar')" class="hidden items-center gap-1 bg-orange-500 text-white px-2 py-1.5 rounded-xl text-[10px] font-black shadow-md gps-pulse">
+            <span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span>
+            <span id="header-rec-timer">00:00</span>
+          </button>
+
+          <button onclick="switchTab('perfil')" class="flex items-center gap-1 bg-white border-2 border-amber-300 px-2.5 py-1.5 rounded-xl shadow-xs">
+            <span class="text-xs">🏆</span>
+            <span class="text-xs font-black text-slate-900" id="header-conquered-count">0/6</span>
+          </button>
+
+          <button id="btn-switch-to-admin" onclick="enterAdminPanel()" title="Ir al Panel Admin" class="hidden w-8 h-8 rounded-xl bg-slate-900 text-amber-300 text-xs flex items-center justify-center shadow-xs">
+            <i class="fa-solid fa-shield-halved"></i>
+          </button>
+
+          <button onclick="logoutSupabase()" title="Cerrar sesión" class="w-8 h-8 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-xs flex items-center justify-center transition">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Cuerpo Principal de 4 Pestañas -->
+    <main class="relative flex-1 overflow-hidden">
+
+      <!-- ===================================================== -->
+      <!-- PESTAÑA 1: EXPLORAR (MAPA WIKILOC + IMPORTADOR GPX)   -->
+      <!-- ===================================================== -->
+      <section id="view-explorar" class="w-full h-full relative block">
+        <div class="absolute top-2.5 left-3 right-3 z-20 space-y-2">
+          <!-- Buscador + Botón Importar GPX Real -->
+          <div class="bg-white/95 backdrop-blur-sm rounded-2xl px-3 py-2 shadow-md border border-amber-200/80 flex items-center gap-2">
+            <span class="text-sm">🔍</span>
+            <input id="route-search-input" oninput="filterRoutesOnMap()" type="text" placeholder="Buscar volcán, mirador o Sierra de las Minas..." class="w-full text-xs font-bold text-slate-800 bg-transparent focus:outline-none placeholder:text-slate-400" />
+            <label for="gpx-file-input" title="Subir archivo .GPX real" class="cursor-pointer text-[11px] font-black text-white bg-gradient-to-r from-sunrise-500 to-amber-500 px-2.5 py-1 rounded-xl shrink-0 shadow-xs active:scale-95 transition">
+              📂 +GPX
+            </label>
+            <input id="gpx-file-input" type="file" accept=".gpx,application/gpx+xml,text/xml" onchange="handleImportGpxFile(event)" class="hidden" />
+          </div>
+
+          <!-- Chips de Dificultad -->
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <button onclick="setDifficultyFilter('all')" id="chip-all" class="diff-chip px-3 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm bg-gradient-to-r from-emerald-500 to-teal-500 text-white whitespace-nowrap">
+              Todas (<span id="count-routes-all">6</span>)
+            </button>
+            <button onclick="setDifficultyFilter('Fácil')" id="chip-Fácil" class="diff-chip px-3 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm bg-white/95 text-slate-700 border border-emerald-200 whitespace-nowrap">
+              Fácil 🌱
+            </button>
+            <button onclick="setDifficultyFilter('Moderada')" id="chip-Moderada" class="diff-chip px-3 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm bg-white/95 text-slate-700 border border-amber-200 whitespace-nowrap">
+              Moderada 🥾
+            </button>
+            <button onclick="setDifficultyFilter('Alta')" id="chip-Alta" class="diff-chip px-3 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm bg-white/95 text-slate-700 border border-orange-200 whitespace-nowrap">
+              Alta ⛰️
+            </button>
+            <button onclick="fitAllRoutesBounds()" class="px-3 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm bg-sky-50 text-sky-800 border border-sky-200 whitespace-nowrap">
+              🗺️ Ver todo GT
+            </button>
+          </div>
+        </div>
+
+        <div id="explore-map" class="w-full h-full"></div>
+
+        <!-- Banner Navegación Activa -->
+        <div id="following-banner" class="hidden absolute bottom-24 left-3 right-3 z-20 bg-gradient-to-r from-emerald-600 to-teal-500 text-white p-3 rounded-2xl shadow-xl border-2 border-white flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="text-xl animate-bounce">🧭</span>
+            <div class="min-w-0">
+              <span class="text-[10px] font-black uppercase tracking-wider text-emerald-100 block">Navegación GPS Activa</span>
+              <p id="following-route-name" class="text-xs font-black truncate">Ruta activa</p>
+            </div>
+          </div>
+          <button onclick="stopFollowingRoute()" class="px-3 py-1.5 rounded-xl bg-white text-emerald-800 font-black text-[11px] shrink-0">
+            Finalizar
+          </button>
+        </div>
+
+        <!-- Carrusel Horizontal Inferior -->
+        <div id="routes-carousel" class="absolute bottom-3 left-3 right-3 z-20 flex gap-2.5 overflow-x-auto no-scrollbar pb-1"></div>
+
+        <!-- Bottom Sheet Detallado Wikiloc -->
+        <div id="wikiloc-sheet" class="bottom-sheet closed absolute inset-x-0 bottom-0 z-30 bg-suncream rounded-t-3xl shadow-[0_-14px_45px_rgba(15,23,42,0.2)] border-t-2 border-amber-200 max-h-[86%] flex flex-col">
+          <div class="w-full pt-2.5 pb-1.5 flex justify-center shrink-0 cursor-pointer" onclick="closeWikilocSheet()">
+            <div class="w-12 h-1.5 rounded-full bg-amber-300"></div>
+          </div>
+          <div id="wikiloc-sheet-body" class="px-4 pb-6 overflow-y-auto no-scrollbar"></div>
+        </div>
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- PESTAÑA 2: FEED SOCIAL & RETOS ESTILO STRAVA          -->
+      <!-- ===================================================== -->
+      <section id="view-feed" class="w-full h-full overflow-y-auto no-scrollbar hidden bg-suncream pb-24">
+        <div class="px-4 pt-3.5" id="sponsored-challenge-container"></div>
+
+        <div class="px-4 pt-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-display font-black text-slate-900 text-base">Actividad de la Comunidad 🥾</h3>
+            <span class="text-[11px] font-extrabold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">En vivo</span>
+          </div>
+          <div id="strava-feed-list" class="space-y-4"></div>
+        </div>
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- PESTAÑA 3: GRABADOR GPS EN VIVO                       -->
+      <!-- ===================================================== -->
+      <section id="view-grabar" class="w-full h-full flex flex-col hidden bg-suncream relative">
+        <div class="relative flex-1 min-h-[42%]">
+          <div id="record-map" class="w-full h-full"></div>
+
+          <div class="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2">
+            <div class="bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-2xl shadow-md border border-emerald-200 flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              <span id="gps-mode-label" class="text-[11px] font-extrabold text-slate-800">GPS Listo (Simulador ON)</span>
+            </div>
+
+            <button onclick="toggleSimulationMode()" id="btn-sim-toggle" class="bg-amber-400 text-slate-950 px-2.5 py-1.5 rounded-xl text-[10px] font-black shadow-md">
+              Simulador: ON
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-t-3xl -mt-4 z-20 px-4 pt-4 pb-20 shadow-[0_-10px_30px_rgba(15,23,42,0.1)] border-t-2 border-amber-200 shrink-0">
+          <div class="text-center mb-3">
+            <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Tiempo en Movimiento</span>
+            <div id="rec-timer-display" class="font-display text-4xl font-black text-slate-900 tracking-tight tabular-nums">
+              00:00:00
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 mb-3">
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5 text-center">
+              <span class="text-[10px] font-extrabold uppercase text-emerald-700 block">Distancia</span>
+              <span id="rec-dist-display" class="font-display text-xl font-black text-slate-900">0.00</span>
+              <span class="text-[10px] font-bold text-slate-500">km</span>
+            </div>
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-2.5 text-center">
+              <span class="text-[10px] font-extrabold uppercase text-amber-700 block">Ritmo Prom.</span>
+              <span id="rec-pace-display" class="font-display text-xl font-black text-slate-900">--:--</span>
+              <span class="text-[10px] font-bold text-slate-500">min/km</span>
+            </div>
+            <div class="bg-sky-50 border border-sky-200 rounded-2xl p-2.5 text-center">
+              <span class="text-[10px] font-extrabold uppercase text-sky-700 block">Desnivel +</span>
+              <span id="rec-elev-display" class="font-display text-xl font-black text-slate-900">+0</span>
+              <span class="text-[10px] font-bold text-slate-500">m</span>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <button onclick="openWaypointModal()" id="btn-add-waypoint" disabled class="w-full py-2.5 px-3 rounded-2xl bg-sky-50 border-2 border-dashed border-sky-300 text-sky-800 font-extrabold text-xs flex items-center justify-center gap-1.5 disabled:opacity-45 transition active:scale-95">
+              <span>📍</span> Guardar Waypoint / Foto (<span id="rec-waypoints-count">0</span>)
+            </button>
+          </div>
+
+          <div id="rec-controls-idle">
+            <button onclick="startRecording()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-sunrise-500 via-amber-500 to-sunyellow-400 text-white font-black text-base shadow-xl shadow-orange-500/30 flex items-center justify-center gap-2 transition active:scale-95">
+              <span class="w-3.5 h-3.5 rounded-full bg-white"></span> Iniciar Grabación GPS
+            </button>
+          </div>
+
+          <div id="rec-controls-active" class="hidden grid grid-cols-2 gap-2.5">
+            <button onclick="togglePauseRecording()" id="btn-pause-rec" class="py-3.5 rounded-2xl bg-amber-400 text-slate-950 font-black text-sm shadow-md flex items-center justify-center gap-1.5">
+              <span>⏸️</span> Pausar
+            </button>
+            <button onclick="openSaveTrackModal()" class="py-3.5 rounded-2xl bg-emerald-600 text-white font-black text-sm shadow-md flex items-center justify-center gap-1.5">
+              <span>🏁</span> Finalizar Ruta
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- PESTAÑA 4: MI PERFIL, PASAPORTE Y SUSCRIPCIÓN PRO     -->
+      <!-- ===================================================== -->
+      <section id="view-perfil" class="w-full h-full overflow-y-auto no-scrollbar hidden bg-suncream pb-24">
+        <div class="px-4 pt-3.5">
+          <div class="rounded-3xl bg-gradient-to-br from-emerald-500 via-teal-500 to-sky-500 p-5 text-white shadow-xl shadow-emerald-500/20">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-3 min-w-0">
+                <div id="profile-card-avatar" class="w-14 h-14 rounded-2xl bg-white/25 border-2 border-white flex items-center justify-center text-3xl shadow-sm shrink-0">
+                  🥾
+                </div>
+                <div class="min-w-0">
+                  <span class="text-[10px] font-black uppercase bg-white/25 px-2.5 py-0.5 rounded-full">Pasaporte Guatemala</span>
+                  <h2 id="profile-card-name" class="font-display text-lg font-black mt-0.5 truncate">Senderista</h2>
+                  <p id="profile-card-sub" class="text-xs font-bold text-emerald-50 truncate">@usuario • Intermedio 🥾</p>
+                </div>
+              </div>
+              <button onclick="sharePassportSummary()" title="Compartir logros" class="w-10 h-10 rounded-2xl bg-white/20 hover:bg-white/30 border border-white/60 text-white flex items-center justify-center shrink-0 active:scale-95">
+                <i class="fa-solid fa-share-nodes"></i>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 mt-4">
+              <div class="bg-white text-slate-900 rounded-2xl p-2.5 text-center shadow-xs">
+                <span class="text-lg font-black text-emerald-600 block" id="prof-stat-routes">0</span>
+                <span class="text-[10px] font-extrabold text-slate-500 uppercase">Cumbres</span>
+              </div>
+              <div class="bg-white text-slate-900 rounded-2xl p-2.5 text-center shadow-xs">
+                <span class="text-lg font-black text-sunrise-500 block" id="prof-stat-km">0.0</span>
+                <span class="text-[10px] font-extrabold text-slate-500 uppercase">Km Totales</span>
+              </div>
+              <div class="bg-white text-slate-900 rounded-2xl p-2.5 text-center shadow-xs">
+                <span class="text-lg font-black text-sky-600 block" id="prof-stat-elev">0m</span>
+                <span class="text-[10px] font-extrabold text-slate-500 uppercase">Desnivel +</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Suscripción PRO -->
+        <div class="px-4 pt-4">
+          <div class="rounded-3xl bg-gradient-to-r from-sunrise-500 via-amber-500 to-sunyellow-400 p-4 text-white shadow-lg shadow-orange-400/20">
+            <span class="inline-block text-[10px] font-black uppercase bg-white text-orange-600 px-2.5 py-0.5 rounded-full mb-1">
+              👑 RutasVivas PRO
+            </span>
+            <h3 class="font-display font-black text-base leading-tight">Mapas Offline, GPX Ilimitados y Sellos Dorados</h3>
+            <div class="mt-3 flex items-center justify-between bg-black/15 rounded-2xl p-3">
+              <div>
+                <span class="text-xl font-black">$4.99</span>
+                <span class="text-xs font-bold opacity-90">/ mes</span>
+              </div>
+              <button id="btn-toggle-pro" onclick="requestProSubscription()" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white font-black text-xs shadow-md active:scale-95 transition">
+                Activar PRO ✨
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pasaporte de Sellos -->
+        <div class="px-4 pt-5">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="font-display font-black text-slate-900 text-base">Pasaporte de Cumbres 🏅</h3>
+            <span id="passport-badge-count" class="text-xs font-extrabold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full">0 / 6</span>
+          </div>
+          <div id="passport-stamps-grid" class="grid grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <!-- Mis Tracks GPS Grabados / Importados -->
+        <div class="px-4 pt-5">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="font-display font-black text-slate-900 text-base">Mis Tracks .GPX 🛰️</h3>
+            <label for="gpx-file-input" class="cursor-pointer text-[11px] font-black text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-xl">
+              + Importar GPX
+            </label>
+          </div>
+          <div id="recorded-tracks-list" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Guías Locales -->
+        <div class="px-4 pt-5">
+          <h3 class="font-display font-black text-slate-900 text-base mb-2.5">Guías Locales Verificados 🧭</h3>
+          <div class="space-y-2.5">
+            <div class="bg-white rounded-2xl p-3.5 border border-emerald-100 shadow-xs flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl bg-emerald-500 text-white font-black text-xs flex items-center justify-center shrink-0">CM</div>
+                <div>
+                  <h4 class="font-extrabold text-xs text-slate-900">Carlos Méndez <span class="text-emerald-600">✔</span></h4>
+                  <p class="text-[11px] text-slate-500">Acatenango & Fuego • ⭐ 4.9 • $35/pers</p>
+                </div>
+              </div>
+              <button onclick="openGuideBooking('Volcán Acatenango', 'Carlos Méndez', 35)" class="px-3 py-2 rounded-xl bg-emerald-500 text-white font-extrabold text-xs">Reservar</button>
+            </div>
+
+            <div class="bg-white rounded-2xl p-3.5 border border-amber-100 shadow-xs flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl bg-sunrise-500 text-white font-black text-xs flex items-center justify-center shrink-0">EL</div>
+                <div>
+                  <h4 class="font-extrabold text-xs text-slate-900">Elena López <span class="text-emerald-600">✔</span></h4>
+                  <p class="text-[11px] text-slate-500">Sierra de las Minas • ⭐ 5.0 • $28/pers</p>
+                </div>
+              </div>
+              <button onclick="openGuideBooking('Cerro Miramundo', 'Elena López', 28)" class="px-3 py-2 rounded-xl bg-sunrise-500 text-white font-extrabold text-xs">Reservar</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Barra Inferior Senderista -->
+    <nav class="z-30 bg-white border-t border-amber-200/80 px-2 py-1.5 flex items-center justify-around shrink-0 shadow-[0_-6px_22px_rgba(249,115,22,0.08)]">
+      <button onclick="switchTab('explorar')" id="nav-explorar" class="nav-tab flex-1 py-1 rounded-2xl flex flex-col items-center gap-0.5 text-emerald-600 font-extrabold transition">
+        <div class="tab-pill px-3.5 py-1 rounded-xl bg-emerald-100 text-emerald-600">
+          <i class="fa-solid fa-map-location-dot text-base"></i>
+        </div>
+        <span class="text-[10px]">Explorar</span>
+      </button>
+
+      <button onclick="switchTab('feed')" id="nav-feed" class="nav-tab flex-1 py-1 rounded-2xl flex flex-col items-center gap-0.5 text-slate-400 font-bold transition">
+        <div class="tab-pill px-3.5 py-1 rounded-xl">
+          <i class="fa-solid fa-users text-base"></i>
+        </div>
+        <span class="text-[10px]">Comunidad</span>
+      </button>
+
+      <button onclick="switchTab('grabar')" id="nav-grabar" class="nav-tab flex-1 -mt-5 flex flex-col items-center gap-0.5 text-sunrise-600 font-black transition">
+        <div class="w-13 h-13 p-3.5 rounded-full bg-gradient-to-br from-sunrise-500 via-amber-500 to-sunyellow-400 text-white shadow-lg shadow-orange-500/40 border-4 border-white flex items-center justify-center transition transform active:scale-90">
+          <i class="fa-solid fa-record-vinyl text-lg"></i>
+        </div>
+        <span class="text-[10px]">Grabar</span>
+      </button>
+
+      <button onclick="switchTab('perfil')" id="nav-perfil" class="nav-tab flex-1 py-1 rounded-2xl flex flex-col items-center gap-0.5 text-slate-400 font-bold transition">
+        <div class="tab-pill px-3.5 py-1 rounded-xl">
+          <i class="fa-solid fa-passport text-base"></i>
+        </div>
+        <span class="text-[10px]">Pasaporte</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ENTORNO 3: PANEL DEL ADMINISTRADOR (CONECTADO A SUPABASE)             -->
+  <!-- ===================================================================== -->
+  <div id="env-admin" class="hidden w-full h-full flex flex-col overflow-hidden bg-slate-50">
+    <!-- Cabecera Administrador -->
+    <header class="z-30 px-4 pt-3 pb-3 bg-slate-900 text-white border-b border-slate-800 shrink-0">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-sunrise-500 text-slate-950 flex items-center justify-center text-lg font-black shadow-md">
+            <i class="fa-solid fa-shield-halved"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <h1 class="font-display font-black text-base tracking-tight">Panel Administrador</h1>
+              <span class="text-[9px] font-black uppercase bg-emerald-500 text-white px-2 py-0.5 rounded-full">SUPABASE</span>
+            </div>
+            <p class="text-[11px] font-bold text-slate-400">RutasVivas GT • Gestión en la Nube</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button onclick="refreshAdminFromSupabase()" title="Sincronizar Supabase" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs flex items-center justify-center">
+            <i class="fa-solid fa-arrows-rotate"></i>
+          </button>
+          <button onclick="enterHikerApp()" class="px-2.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1 shadow-xs">
+            <span>🥾</span> App
+          </button>
+          <button onclick="logoutSupabase()" title="Cerrar sesión" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white text-xs flex items-center justify-center transition">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Contenido Scrollable del Administrador -->
+    <main class="flex-1 overflow-y-auto no-scrollbar pb-24">
+
+      <!-- ===================================================== -->
+      <!-- ADMIN MÓDULO 1: RESUMEN & INGRESOS                    -->
+      <!-- ===================================================== -->
+      <section id="admin-view-resumen" class="p-4 space-y-4 block">
+        <div class="rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 p-4 text-white shadow-lg">
+          <span class="text-[10px] font-black uppercase tracking-wider text-amber-400">Ingresos Mensuales Estimados (MRR)</span>
+          <div class="flex items-baseline justify-between mt-1">
+            <h2 id="adm-kpi-revenue" class="font-display text-3xl font-black text-white">$0.00</h2>
+            <span class="text-xs font-extrabold text-emerald-400 bg-emerald-500/20 px-2.5 py-0.5 rounded-full">En vivo</span>
+          </div>
+          <p class="text-[11px] text-slate-300 mt-1">Suscripciones PRO ($4.99) + Comisiones Guías (20%) + Patrocinios</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs">
+            <div class="flex items-center justify-between text-emerald-600 mb-1">
+              <span class="text-[11px] font-extrabold uppercase text-slate-500">Usuarios</span>
+              <i class="fa-solid fa-users"></i>
+            </div>
+            <span id="adm-kpi-users" class="font-display text-2xl font-black text-slate-900">0</span>
+            <p class="text-[10px] font-bold text-emerald-600 mt-0.5">En Supabase Profiles</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs">
+            <div class="flex items-center justify-between text-sunrise-500 mb-1">
+              <span class="text-[11px] font-extrabold uppercase text-slate-500">Usuarios PRO</span>
+              <i class="fa-solid fa-crown"></i>
+            </div>
+            <span id="adm-kpi-pro" class="font-display text-2xl font-black text-slate-900">0</span>
+            <p class="text-[10px] font-bold text-sunrise-600 mt-0.5">$4.99 / mes c/u</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs">
+            <div class="flex items-center justify-between text-sky-600 mb-1">
+              <span class="text-[11px] font-extrabold uppercase text-slate-500">Rutas Activas</span>
+              <i class="fa-solid fa-route"></i>
+            </div>
+            <span id="adm-kpi-routes" class="font-display text-2xl font-black text-slate-900">0</span>
+            <p id="adm-kpi-pending-routes" class="text-[10px] font-bold text-amber-600 mt-0.5">0 pendientes</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs">
+            <div class="flex items-center justify-between text-amber-500 mb-1">
+              <span class="text-[11px] font-extrabold uppercase text-slate-500">Reservas Guías</span>
+              <i class="fa-solid fa-compass"></i>
+            </div>
+            <span id="adm-kpi-bookings" class="font-display text-2xl font-black text-slate-900">0</span>
+            <p class="text-[10px] font-bold text-slate-500 mt-0.5">20% comisión</p>
+          </div>
+        </div>
+
+        <!-- Últimos Usuarios Registrados en Supabase -->
+        <div class="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="font-display font-black text-sm text-slate-900">Últimos Registros en la Nube 🆕</h3>
+            <button onclick="switchAdminTab('usuarios')" class="text-xs font-extrabold text-sunrise-600">Ver todos →</button>
+          </div>
+          <div id="admin-recent-users-list" class="space-y-2"></div>
+        </div>
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- ADMIN MÓDULO 2: USUARIOS REGISTRADOS EN SUPABASE      -->
+      <!-- ===================================================== -->
+      <section id="admin-view-usuarios" class="p-4 space-y-3 hidden">
+        <div class="flex items-center justify-between">
+          <h2 class="font-display font-black text-lg text-slate-900">Usuarios en Supabase</h2>
+          <span id="adm-users-badge" class="text-xs font-black bg-slate-900 text-amber-300 px-2.5 py-1 rounded-full">0 usuarios</span>
+        </div>
+
+        <div class="bg-white rounded-2xl p-2.5 border border-slate-200 shadow-xs space-y-2">
+          <div class="flex items-center gap-2 px-2">
+            <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs"></i>
+            <input id="adm-user-search" oninput="renderAdminUsers()" type="text" placeholder="Buscar por nombre, @usuario, correo o ciudad..." class="w-full text-xs font-bold text-slate-800 focus:outline-none" />
+          </div>
+          <div class="flex gap-1.5">
+            <button onclick="setAdminUserFilter('all')" id="adm-ufilter-all" class="adm-ufilter flex-1 py-1.5 rounded-xl text-[11px] font-black bg-slate-900 text-white">Todos</button>
+            <button onclick="setAdminUserFilter('pro')" id="adm-ufilter-pro" class="adm-ufilter flex-1 py-1.5 rounded-xl text-[11px] font-black bg-slate-100 text-slate-600">PRO 👑</button>
+            <button onclick="setAdminUserFilter('free')" id="adm-ufilter-free" class="adm-ufilter flex-1 py-1.5 rounded-xl text-[11px] font-black bg-slate-100 text-slate-600">Gratis</button>
+            <button onclick="setAdminUserFilter('suspended')" id="adm-ufilter-suspended" class="adm-ufilter flex-1 py-1.5 rounded-xl text-[11px] font-black bg-slate-100 text-slate-600">Susp.</button>
+          </div>
+        </div>
+
+        <div id="admin-users-full-list" class="space-y-2.5"></div>
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- ADMIN MÓDULO 3: MODERACIÓN Y RUTAS EN SUPABASE        -->
+      <!-- ===================================================== -->
+      <section id="admin-view-rutas" class="p-4 space-y-3 hidden">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display font-black text-lg text-slate-900">Rutas y Tracks GPX</h2>
+            <p class="text-xs text-slate-500">Rutas en Supabase + Catálogo Base</p>
+          </div>
+          <div class="flex gap-1.5">
+            <label for="admin-gpx-upload" class="cursor-pointer px-2.5 py-2 rounded-2xl bg-amber-400 text-slate-950 font-black text-xs shadow-xs">
+              📂 +GPX
+            </label>
+            <input id="admin-gpx-upload" type="file" accept=".gpx,application/gpx+xml,text/xml" onchange="handleImportGpxFile(event, true)" class="hidden" />
+            <button onclick="openModal('admin-new-route-modal')" class="px-3 py-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black text-xs shadow-md">
+              + Ruta
+            </button>
+          </div>
+        </div>
+
+        <div id="admin-routes-list" class="space-y-2.5"></div>
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- ADMIN MÓDULO 4: MONETIZACIÓN (RETOS Y GUÍAS)          -->
+      <!-- ===================================================== -->
+      <section id="admin-view-monetizacion" class="p-4 space-y-4 hidden">
+        <div class="bg-white rounded-3xl p-4 border border-amber-200 shadow-xs space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-black uppercase bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full">🔥 Reto Patrocinado en Feed</span>
+            <span class="text-xs font-black text-emerald-600">$150/mes</span>
+          </div>
+          <div>
+            <label class="text-[10px] font-extrabold text-slate-500">Título del Reto</label>
+            <input id="adm-challenge-title" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] font-extrabold text-slate-500">Patrocinador</label>
+              <input id="adm-challenge-sponsor" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+            </div>
+            <div>
+              <label class="text-[10px] font-extrabold text-slate-500">Meta (km)</label>
+              <input id="adm-challenge-goal" type="number" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+            </div>
+          </div>
+          <button onclick="saveAdminSponsoredChallenge()" class="w-full py-2.5 rounded-xl bg-sunrise-500 text-white font-black text-xs shadow-xs">
+            Actualizar Reto ✨
+          </button>
+        </div>
+
+        <div class="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs">
+          <h3 class="font-display font-black text-sm text-slate-900 mb-2.5">Reservas de Guías (Comisión 20%) 🧭</h3>
+          <div id="admin-bookings-list" class="space-y-2"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Barra Inferior Administrador -->
+    <nav class="z-30 bg-slate-900 border-t border-slate-800 px-2 py-2 flex items-center justify-around shrink-0">
+      <button onclick="switchAdminTab('resumen')" id="adm-nav-resumen" class="adm-nav-btn flex-1 py-1 rounded-xl flex flex-col items-center gap-0.5 text-amber-400 font-black">
+        <i class="fa-solid fa-chart-pie text-sm"></i>
+        <span class="text-[10px]">Resumen</span>
+      </button>
+      <button onclick="switchAdminTab('usuarios')" id="adm-nav-usuarios" class="adm-nav-btn flex-1 py-1 rounded-xl flex flex-col items-center gap-0.5 text-slate-400 font-bold">
+        <i class="fa-solid fa-users-gear text-sm"></i>
+        <span class="text-[10px]">Usuarios</span>
+      </button>
+      <button onclick="switchAdminTab('rutas')" id="adm-nav-rutas" class="adm-nav-btn flex-1 py-1 rounded-xl flex flex-col items-center gap-0.5 text-slate-400 font-bold">
+        <i class="fa-solid fa-mountain-sun text-sm"></i>
+        <span class="text-[10px]">Rutas</span>
+      </button>
+      <button onclick="switchAdminTab('monetizacion')" id="adm-nav-monetizacion" class="adm-nav-btn flex-1 py-1 rounded-xl flex flex-col items-center gap-0.5 text-slate-400 font-bold">
+        <i class="fa-solid fa-sack-dollar text-sm"></i>
+        <span class="text-[10px]">Ingresos</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODALES COMPARTIDOS                                                   -->
+  <!-- ===================================================================== -->
+
+  <!-- Modal Waypoint en vivo -->
+  <div id="waypoint-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
+    <div class="bg-suncream w-full max-w-[420px] rounded-3xl p-5 shadow-2xl border-2 border-sky-200">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-black uppercase bg-sky-100 text-sky-800 px-3 py-1 rounded-full">📍 Nuevo Waypoint GPS</span>
+        <button onclick="closeModal('waypoint-modal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-3 gap-2 my-3">
+        <button type="button" onclick="selectWpPreset('💧 Fuente de agua')" class="p-2 rounded-2xl bg-sky-50 border border-sky-200 text-[11px] font-extrabold text-sky-900">💧 Agua</button>
+        <button type="button" onclick="selectWpPreset('📸 Mirador panorámico')" class="p-2 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] font-extrabold text-amber-900">📸 Mirador</button>
+        <button type="button" onclick="selectWpPreset('🔀 Desvío clave')" class="p-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-[11px] font-extrabold text-emerald-900">🔀 Desvío</button>
+      </div>
+      <input id="wp-title-input" type="text" placeholder="Ej. Mirador hacia el valle con sombra" class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 bg-white text-sm font-semibold mb-3" />
+      <button onclick="saveWaypointDuringRecording()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-emerald-500 text-white font-black text-sm shadow-md">
+        Guardar Waypoint 📍
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal Finalizar Ruta Grabada -->
+  <div id="save-track-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
+    <div class="bg-suncream w-full max-w-[420px] rounded-3xl p-5 shadow-2xl border-2 border-emerald-200">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-black uppercase bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">🏁 ¡Ruta Completada!</span>
+        <button onclick="closeModal('save-track-modal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 font-bold">✕</button>
+      </div>
+      <h3 class="font-display text-xl font-black text-slate-900">Publica tu recorrido</h3>
+      <p id="save-track-summary" class="text-xs font-bold text-emerald-700 mb-3">0.00 km • +0 m • 00:00</p>
+      <div class="space-y-2.5">
+        <input id="track-name-input" type="text" placeholder="Nombre de la ruta" class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 bg-white text-sm font-bold" />
+        <textarea id="track-note-input" rows="2" placeholder="Cuéntale a la comunidad cómo estuvo el sendero..." class="w-full px-3.5 py-2 rounded-2xl border-2 border-slate-200 bg-white text-sm"></textarea>
+      </div>
+      <div class="mt-4 flex gap-2">
+        <button onclick="discardRecording()" class="px-4 py-3 rounded-2xl bg-slate-100 text-slate-600 font-extrabold text-xs">Descartar</button>
+        <button onclick="finalizeAndSaveTrack()" class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black text-sm shadow-lg">
+          Guardar en Supabase y Feed 🎉
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Reserva con Guía -->
+  <div id="guide-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
+    <div class="bg-suncream w-full max-w-[420px] rounded-3xl p-5 shadow-2xl border-2 border-amber-200">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-black uppercase bg-amber-100 text-amber-800 px-3 py-1 rounded-full">🧭 Expedición Guiada</span>
+        <button onclick="closeModal('guide-modal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 font-bold">✕</button>
+      </div>
+      <h3 id="guide-modal-title" class="font-display text-lg font-black text-slate-900 mb-1">Reservar Guía</h3>
+      <p id="guide-modal-price" class="text-xs font-bold text-emerald-700 mb-3">$35 USD por persona</p>
+      <input id="guide-whatsapp-input" type="text" placeholder="Tu WhatsApp (ej. +502 5555-1234)" class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 bg-white text-sm mb-3" />
+      <button onclick="confirmGuideBooking()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sunrise-500 to-amber-500 text-white font-black text-sm shadow-md">
+        Confirmar Solicitud 🚀
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal Admin: Crear Nueva Ruta Oficial en Supabase -->
+  <div id="admin-new-route-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
+    <div class="bg-white w-full max-w-[420px] rounded-3xl p-5 shadow-2xl border-2 border-emerald-200">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-black uppercase bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">⛰️ Nueva Ruta Oficial (Nube)</span>
+        <button onclick="closeModal('admin-new-route-modal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 font-bold">✕</button>
+      </div>
+      <div class="space-y-2.5 mt-2">
+        <input id="adm-nr-name" type="text" placeholder="Nombre (ej. Volcán Tajumulco)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+        <input id="adm-nr-region" type="text" placeholder="Ubicación (ej. San Marcos)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+        <div class="grid grid-cols-3 gap-2">
+          <select id="adm-nr-diff" class="px-2 py-2 rounded-xl border border-slate-200 text-xs font-bold">
+            <option value="Fácil">Fácil</option>
+            <option value="Moderada">Moderada</option>
+            <option value="Alta" selected>Alta</option>
+          </select>
+          <input id="adm-nr-dist" type="number" step="0.1" placeholder="Km (12.0)" class="px-2 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+          <input id="adm-nr-alt" type="number" placeholder="Altitud (4220)" class="px-2 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="adm-nr-lat" type="number" step="0.0001" value="15.0431" placeholder="Latitud" class="px-2 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+          <input id="adm-nr-lng" type="number" step="0.0001" value="-91.9033" placeholder="Longitud" class="px-2 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+        </div>
+        <button onclick="createOfficialRouteFromAdmin()" class="w-full py-3 rounded-2xl bg-emerald-600 text-white font-black text-xs shadow-md">
+          Publicar en Supabase 🌍
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Flotante -->
+  <div id="toast" class="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-extrabold px-4 py-2.5 rounded-2xl shadow-xl border-2 border-amber-400 opacity-0 transition-opacity duration-300 max-w-[90%] text-center">
+    Notificación
+  </div>
+</div>
+
+<script>
+  // =========================================================================
+  // 0. CONEXIÓN REAL A SUPABASE (URL Y LLAVE PÚBLICA DEL USUARIO)
+  // =========================================================================
+  const SUPABASE_URL = 'https://whgmxkgpigtdrlgvrasz.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_sAjQhbczF4cqpLfpJ9-_Kg_P0rq8gG4';
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  // =========================================================================
+  // 1. RUTAS ICÓNICAS PRECARGADAS DE GUATEMALA + FEED BASE
+  // =========================================================================
+  const BUILTIN_ROUTES = [
+    {
+      id: 'acatenango',
+      dbId: null,
+      name: 'Ascenso Volcán Acatenango',
+      region: 'La Soledad, Chimaltenango',
+      difficulty: 'Alta',
+      distance: 14.5,
+      elevationGain: 1580,
+      maxAltitude: 3976,
+      estimatedTime: '6h 30m',
+      color: '#F97316',
+      emoji: '🌋',
+      status: 'approved',
+      authorName: 'Equipo RutasVivas',
+      description: 'Ruta clásica de alta montaña hasta el campamento base y cumbre a 3,976 msnm con vistas frontales al Volcán de Fuego.',
+      coords: [
+        [14.5255, -90.8812],
+        [14.5198, -90.8795],
+        [14.5135, -90.8781],
+        [14.5082, -90.8765],
+        [14.5045, -90.8752],
+        [14.5008, -90.8758]
+      ],
+      elevationProfile: [2410, 2720, 3080, 3450, 3740, 3976],
+      waypoints: [
+        { lat: 14.5198, lng: -90.8795, title: '🌲 Bosque Nuboso', tip: 'Tramo empinado bajo sombra; mantén ritmo constante.' },
+        { lat: 14.5045, lng: -90.8752, title: '⛺ Campamento Base', tip: 'Vista directa al Volcán de Fuego. Abrígate bien.' }
+      ]
+    },
+    {
+      id: 'miramundo-minas',
+      dbId: null,
+      name: 'Ruta Cerro Miramundo • Sierra de las Minas',
+      region: 'Gualán / Zacapa',
+      difficulty: 'Moderada',
+      distance: 11.2,
+      elevationGain: 790,
+      maxAltitude: 2540,
+      estimatedTime: '4h 15m',
+      color: '#10B981',
+      emoji: '🌲',
+      status: 'approved',
+      authorName: 'Exploradores Gualán',
+      description: 'Ascenso entre pinares, cafetales de altura y bosque nuboso en la Sierra de las Minas con vistas al valle del Motagua.',
+      coords: [
+        [15.1180, -89.3820],
+        [15.1265, -89.3910],
+        [15.1350, -89.4015],
+        [15.1440, -89.4105],
+        [15.1525, -89.4190]
+      ],
+      elevationProfile: [1750, 1920, 2140, 2360, 2540],
+      waypoints: [
+        { lat: 15.1265, lng: -89.3910, title: '💧 Quebrada Cristal', tip: 'Último punto confiable para recargar agua.' },
+        { lat: 15.1440, lng: -89.4105, title: '📸 Mirador Valle del Motagua', tip: 'Vista limpia hacia Gualán y el río Motagua.' }
+      ]
+    },
+    {
+      id: 'rostro-maya',
+      dbId: null,
+      name: 'Sendero Mirador Rostro Maya',
+      region: 'Santa Clara / San Juan La Laguna, Sololá',
+      difficulty: 'Moderada',
+      distance: 4.8,
+      elevationGain: 480,
+      maxAltitude: 2260,
+      estimatedTime: '1h 50m',
+      color: '#0EA5E9',
+      emoji: '🌅',
+      status: 'approved',
+      authorName: 'Equipo RutasVivas',
+      description: 'Balcón natural sobre el Lago de Atitlán y sus tres volcanes al amanecer.',
+      coords: [
+        [14.7145, -91.2980],
+        [14.7110, -91.2948],
+        [14.7072, -91.2915],
+        [14.7031, -91.2889]
+      ],
+      elevationProfile: [1780, 1930, 2110, 2260],
+      waypoints: [
+        { lat: 14.7072, lng: -91.2915, title: '☕ Descanso Mirador Bajo', tip: 'Ideal para tomar aire antes de las gradas finales.' }
+      ]
+    },
+    {
+      id: 'pacaya',
+      dbId: null,
+      name: 'Volcán de Pacaya • Meseta de Lava',
+      region: 'San Vicente Pacaya, Escuintla',
+      difficulty: 'Fácil',
+      distance: 6.2,
+      elevationGain: 620,
+      maxAltitude: 2552,
+      estimatedTime: '2h 30m',
+      color: '#EAB308',
+      emoji: '🔥',
+      status: 'approved',
+      authorName: 'Equipo RutasVivas',
+      description: 'Caminata panorámica sobre senderos de arena volcánica y ríos de lava solidificada.',
+      coords: [
+        [14.3950, -90.6140],
+        [14.3905, -90.6095],
+        [14.3862, -90.6050],
+        [14.3822, -90.6014]
+      ],
+      elevationProfile: [1932, 2120, 2360, 2552],
+      waypoints: [
+        { lat: 14.3862, lng: -90.6050, title: '🔥 Rocas Térmicas', tip: 'Zona segura para asar malvaviscos con el calor del volcán.' }
+      ]
+    },
+    {
+      id: 'ipala',
+      dbId: null,
+      name: 'Volcán y Laguna de Ipala',
+      region: 'Ipala, Chiquimula',
+      difficulty: 'Fácil',
+      distance: 7.0,
+      elevationGain: 540,
+      maxAltitude: 1650,
+      estimatedTime: '2h 45m',
+      color: '#14B8A6',
+      emoji: '💧',
+      status: 'approved',
+      authorName: 'Equipo RutasVivas',
+      description: 'Ascenso amigable hasta el cráter donde descansa una hermosa laguna de aguas tranquilas.',
+      coords: [
+        [14.5420, -89.6450],
+        [14.5472, -89.6410],
+        [14.5515, -89.6372],
+        [14.5558, -89.6336]
+      ],
+      elevationProfile: [1110, 1290, 1480, 1650],
+      waypoints: []
+    },
+    {
+      id: 'semuc-champey',
+      dbId: null,
+      name: 'Sendero Mirador Semuc Champey',
+      region: 'Lanquín, Alta Verapaz',
+      difficulty: 'Moderada',
+      distance: 3.5,
+      elevationGain: 340,
+      maxAltitude: 720,
+      estimatedTime: '1h 30m',
+      color: '#22C55E',
+      emoji: '🌿',
+      status: 'approved',
+      authorName: 'Equipo RutasVivas',
+      description: 'Sendero tropical entre selva húmeda hacia la vista postal de las pozas turquesa.',
+      coords: [
+        [15.5385, -89.9630],
+        [15.5365, -89.9612],
+        [15.5348, -89.9598],
+        [15.5333, -89.9589]
+      ],
+      elevationProfile: [380, 490, 620, 720],
+      waypoints: []
+    }
+  ];
+
+  // Estado Global en Memoria
+  let appState = {
+    currentProfile: null, // Fila de public.profiles o perfil demo
+    isGuestDemo: false,
+    allProfiles: [],      // Todos los usuarios de public.profiles
+    allRoutes: [],        // BUILTIN_ROUTES + rutas de public.routes
+    feed: [
+      {
+        id: 'act-1',
+        userName: 'Andrea Morales',
+        userAvatar: '🌋',
+        avatarBg: 'from-sunrise-500 to-amber-400',
+        timeAgo: 'Hoy • 07:45 AM',
+        title: '¡Amanecer mágico en Volcán Acatenango! 🌋☀️',
+        routeName: 'Ascenso Volcán Acatenango',
+        distance: '14.5 km',
+        elevation: '+1,580 m',
+        duration: '6h 18m',
+        note: 'El Volcán de Fuego nos regaló 4 erupciones al amanecer. ¡La mejor energía del fin de semana!',
+        kudos: 34,
+        kudoed: false,
+        routeColor: '#F97316',
+        svgPath: 'M 15 70 Q 65 65, 110 42 T 210 25 T 285 12',
+        comments: [{ author: 'Carlos M.', text: '¡Qué fotón Andrea! El clima estuvo perfecto hoy.' }]
+      },
+      {
+        id: 'act-2',
+        userName: 'Diego Castellanos',
+        userAvatar: '🌲',
+        avatarBg: 'from-emerald-500 to-teal-400',
+        timeAgo: 'Ayer • 10:20 AM',
+        title: 'Entrenamiento en Cerro Miramundo • Sierra de las Minas 🌲',
+        routeName: 'Ruta Cerro Miramundo',
+        distance: '11.2 km',
+        elevation: '+790 m',
+        duration: '3h 55m',
+        note: 'Subida constante entre pinos y aire puro desde Gualán. El mirador hacia el Motagua está despejado.',
+        kudos: 21,
+        kudoed: true,
+        routeColor: '#10B981',
+        svgPath: 'M 15 68 L 80 55 L 150 40 L 220 26 L 285 16',
+        comments: []
+      }
+    ],
+    bookings: [],
+    sponsoredChallenge: {
+      title: 'Desafío 30 km de Cumbres',
+      sponsor: 'Outdoor Guatemala',
+      goalKm: 30
+    },
+    localRecordedTracks: []
+  };
+
+  let uiState = {
+    selectedRegAvatar: '🥾',
+    difficultyFilter: 'all',
+    searchQuery: '',
+    adminUserFilter: 'all',
+    pendingBookingInfo: null
+  };
+
+  let exploreMap = null;
+  let routesLayerGroup = null;
+  let recordMap = null;
+  let recordPolyline = null;
+  let recordMarker = null;
+  let recordWaypointsLayer = null;
+
+  let recState = {
+    isRecording: false,
+    isPaused: false,
+    useSimulator: true,
+    seconds: 0,
+    distanceKm: 0,
+    elevationGain: 0,
+    coords: [],
+    waypoints: [],
+    timerInterval: null,
+    watchId: null,
+    simStep: 0
+  };
+
+  // =========================================================================
+  // 2. INICIALIZACIÓN DE LA APLICACIÓN Y SESIÓN DE SUPABASE
+  // =========================================================================
+  async function initApp() {
+    try {
+      await loadPublicCountsAndRoutes();
+
+      const { data: { session }, error } = await sb.auth.getSession();
+      if (error) throw error;
+
+      if (session?.user) {
+        await loadProfileAndEnter(session.user);
+      } else {
+        showAuthScreen();
+      }
+    } catch (err) {
+      console.error('Error iniciando Supabase:', err);
+      showAuthScreen();
+    }
+  }
+
+  async function loadPublicCountsAndRoutes() {
+    // 1. Contar perfiles públicos en Supabase
+    try {
+      const { data: profiles } = await sb.from('profiles').select('id');
+      if (profiles) {
+        document.getElementById('auth-stat-users').textContent = profiles.length;
+      }
+    } catch (e) {
+      console.warn('No se pudo leer conteo inicial de perfiles:', e);
+    }
+
+    // 2. Cargar rutas aprobadas desde public.routes y combinarlas con BUILTIN_ROUTES
+    await syncRoutesFromSupabase();
+  }
+
+  async function syncRoutesFromSupabase(includePendingForAdmin = false) {
+    let query = sb.from('routes').select('*').order('created_at', { ascending: false });
+    if (!includePendingForAdmin) {
+      query = query.eq('status', 'approved');
+    }
+
+    const { data: dbRoutes, error } = await query;
+    const mappedDbRoutes = (!error && Array.isArray(dbRoutes)) ? dbRoutes.map(r => mapDbRouteToAppRoute(r)) : [];
+    appState.allRoutes = [...mappedDbRoutes, ...BUILTIN_ROUTES];
+    document.getElementById('auth-stat-routes').textContent = appState.allRoutes.filter(r => r.status === 'approved').length;
+  }
+
+  function mapDbRouteToAppRoute(r) {
+    const rawCoords = Array.isArray(r.coords) ? r.coords : [];
+    const latLngCoords = rawCoords.map(c => [Number(c[0]), Number(c[1])]).filter(c => !isNaN(c[0]) && !isNaN(c[1]));
+    const elevations = rawCoords.map(c => Number(c[2])).filter(e => !isNaN(e) && e > 0);
+    const maxAlt = elevations.length ? Math.max(...elevations) : 2200;
+
+    const colorMap = {
+      'Fácil': '#10B981',
+      'Moderada': '#0EA5E9',
+      'Alta': '#F97316'
+    };
+
+    return {
+      id: `db-${r.id}`,
+      dbId: r.id,
+      name: r.title,
+      region: r.region || 'Guatemala',
+      difficulty: r.difficulty || 'Moderada',
+      distance: Number(r.distance_km) || 5.0,
+      elevationGain: Number(r.elevation_gain) || 350,
+      maxAltitude: maxAlt,
+      estimatedTime: `${Math.max(1, Math.round((Number(r.distance_km) || 5) / 3))}h 00m`,
+      color: colorMap[r.difficulty] || '#F97316',
+      emoji: r.status === 'pending' ? '⏳' : '🛰️',
+      status: r.status || 'approved',
+      authorName: 'Comunidad Supabase',
+      description: `Ruta verificada en ${r.region} (${r.distance_km} km • +${r.elevation_gain} m de desnivel).`,
+      coords: latLngCoords.length >= 2 ? latLngCoords : [[14.85, -90.45], [14.86, -90.44]],
+      elevationProfile: elevations.length >= 2 ? elevations : [maxAlt - 300, maxAlt - 120, maxAlt],
+      waypoints: []
+    };
+  }
+
+  async function loadProfileAndEnter(authUser) {
+    const { data: profile, error } = await sb
+      .from('profiles')
+      .select('*')
+      .eq('id', authUser.id)
+      .single();
+
+    if (error || !profile) {
+      // Si el usuario se autenticó pero aún no tiene fila en profiles, crearla automáticamente
+      const fallbackUsername = '@' + (authUser.email.split('@')[0].replace(/[^a-z0-9_]/gi, '_').toLowerCase()) + '_' + Math.floor(Math.random() * 99);
+      const newProfile = {
+        id: authUser.id,
+        name: authUser.email.split('@')[0],
+        username: fallbackUsername,
+        email: authUser.email,
+        avatar: '🥾',
+        city: 'Guatemala',
+        level: 'Intermedio 🥾',
+        role: 'user',
+        is_pro: false,
+        status: 'active',
+        conquered_routes: []
+      };
+      const { data: inserted } = await sb.from('profiles').insert([newProfile]).select().single();
+      appState.currentProfile = inserted || newProfile;
+    } else {
+      appState.currentProfile = profile;
+    }
+
+    if (appState.currentProfile.status === 'suspended') {
+      await sb.auth.signOut();
+      showAuthScreen();
+      showAuthFeedback('🚫 Tu cuenta ha sido suspendida por un administrador.', 'error');
+      return;
+    }
+
+    appState.isGuestDemo = false;
+
+    if (appState.currentProfile.role === 'admin') {
+      await enterAdminPanel();
+    } else {
+      await enterHikerApp();
+    }
+  }
+
+  function showAuthScreen() {
+    document.getElementById('env-loading').classList.add('hidden');
+    document.getElementById('env-hiker').classList.add('hidden');
+    document.getElementById('env-admin').classList.add('hidden');
+    document.getElementById('env-auth').classList.remove('hidden');
+  }
+
+  function showAuthFeedback(msg, type = 'info') {
+    const box = document.getElementById('auth-feedback-box');
+    box.textContent = msg;
+    box.classList.remove('hidden', 'bg-rose-50', 'text-rose-700', 'border-rose-200', 'bg-emerald-50', 'text-emerald-800', 'border-emerald-200', 'bg-amber-50', 'text-amber-800', 'border-amber-200');
+    if (type === 'error') {
+      box.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-200');
+    } else if (type === 'success') {
+      box.classList.add('bg-emerald-50', 'text-emerald-800', 'border-emerald-200');
+    } else {
+      box.classList.add('bg-amber-50', 'text-amber-800', 'border-amber-200');
+    }
+  }
+
+  function hideAuthFeedback() {
+    document.getElementById('auth-feedback-box').classList.add('hidden');
+  }
+
+  // =========================================================================
+  // 3. REGISTRO, LOGIN Y CIERRE DE SESIÓN CON SUPABASE AUTH
+  // =========================================================================
+  function switchAuthMode(mode) {
+    hideAuthFeedback();
+    const regForm = document.getElementById('form-register');
+    const logForm = document.getElementById('form-login');
+    const regTab = document.getElementById('tab-auth-register');
+    const logTab = document.getElementById('tab-auth-login');
+
+    if (mode === 'register') {
+      regForm.classList.remove('hidden');
+      logForm.classList.add('hidden');
+      regTab.className = 'py-2.5 rounded-xl font-display font-black text-xs bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm transition';
+      logTab.className = 'py-2.5 rounded-xl font-display font-black text-xs text-slate-500 hover:bg-amber-50 transition';
+    } else {
+      regForm.classList.add('hidden');
+      logForm.classList.remove('hidden');
+      logTab.className = 'py-2.5 rounded-xl font-display font-black text-xs bg-gradient-to-r from-sunrise-500 to-amber-500 text-white shadow-sm transition';
+      regTab.className = 'py-2.5 rounded-xl font-display font-black text-xs text-slate-500 hover:bg-amber-50 transition';
+    }
+  }
+
+  function selectRegAvatar(emoji, btnEl) {
+    uiState.selectedRegAvatar = emoji;
+    document.querySelectorAll('.avatar-opt').forEach(b => {
+      b.className = 'avatar-opt py-2 rounded-xl bg-slate-50 border border-slate-200 text-lg';
+    });
+    btnEl.className = 'avatar-opt py-2 rounded-xl bg-amber-100 border-2 border-sunrise-500 text-lg';
+  }
+
+  async function handleRegisterSupabase(e) {
+    e.preventDefault();
+    hideAuthFeedback();
+
+    const btn = document.getElementById('btn-submit-register');
+    const originalText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Creando cuenta en Supabase... ⏳';
+
+    const name = document.getElementById('reg-name').value.trim();
+    let username = document.getElementById('reg-handle').value.trim().replace(/\s+/g, '_').toLowerCase();
+    if (!username.startsWith('@')) username = '@' + username;
+    const city = document.getElementById('reg-city').value;
+    const level = document.getElementById('reg-level').value;
+    const email = document.getElementById('reg-email').value.trim().toLowerCase();
+    const password = document.getElementById('reg-password').value;
+
+    try {
+      // 1. Crear usuario en Supabase Auth
+      const { data: authData, error: authError } = await sb.auth.signUp({
+        email,
+        password
+      });
+
+      if (authError) {
+        if (authError.message.toLowerCase().includes('already registered')) {
+          throw new Error('Este correo ya está registrado. Cambia a "Iniciar sesión".');
+        }
+        if (authError.message.toLowerCase().includes('password')) {
+          throw new Error('La contraseña debe tener al menos 6 caracteres.');
+        }
+        throw new Error(authError.message);
+      }
+
+      if (!authData.user) {
+        throw new Error('No se pudo crear el usuario. Verifica la configuración de Email en Supabase.');
+      }
+
+      // 2. Insertar fila en public.profiles
+      const profileRow = {
+        id: authData.user.id,
+        name,
+        username,
+        email,
+        avatar: uiState.selectedRegAvatar,
+        city,
+        level,
+        role: 'user',
+        is_pro: false,
+        status: 'active',
+        conquered_routes: []
+      };
+
+      const { error: profileError } = await sb.from('profiles').insert([profileRow]);
+
+      if (profileError) {
+        if (profileError.code === '23505') {
+          throw new Error(`El nombre de usuario ${username} ya está en uso. Prueba con otro.`);
+        }
+        throw new Error('Error guardando perfil: ' + profileError.message);
+      }
+
+      // Si Supabase requiere confirmar correo, authData.session será null
+      if (!authData.session) {
+        showAuthFeedback('📧 ¡Cuenta creada! Revisa tu bandeja de correo para confirmar tu email y luego inicia sesión (o desactiva "Confirm email" en Supabase Auth).', 'success');
+        switchAuthMode('login');
+        return;
+      }
+
+      appState.currentProfile = profileRow;
+      appState.isGuestDemo = false;
+      fireCelebrationConfetti();
+      await enterHikerApp();
+      showToast(`🎉 ¡Bienvenido a RutasVivas GT, ${name}!`);
+    } catch (err) {
+      showAuthFeedback('⚠️ ' + (err.message || 'Error al registrar usuario'), 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = originalText;
+    }
+  }
+
+  async function handleLoginSupabase(e) {
+    e.preventDefault();
+    hideAuthFeedback();
+
+    const btn = document.getElementById('btn-submit-login');
+    const originalText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Verificando credenciales... ⏳';
+
+    const email = document.getElementById('login-email').value.trim().toLowerCase();
+    const password = document.getElementById('login-password').value;
+
+    try {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+
+      if (error) {
+        if (error.message.toLowerCase().includes('email not confirmed')) {
+          throw new Error('Debes confirmar tu correo electrónico antes de entrar (o desactivar "Confirm email" en Supabase).');
+        }
+        throw new Error('Correo o contraseña incorrectos.');
+      }
+
+      await loadProfileAndEnter(data.user);
+      showToast(`☀️ ¡Hola de nuevo, ${appState.currentProfile.name}!`);
+    } catch (err) {
+      showAuthFeedback('❌ ' + (err.message || 'No se pudo iniciar sesión'), 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = originalText;
+    }
+  }
+
+  async function enterGuestDemoMode() {
+    appState.isGuestDemo = true;
+    appState.currentProfile = {
+      id: 'guest-demo',
+      name: 'Visitante Demo',
+      username: '@demo_gt',
+      email: 'demo@rutasvivas.gt',
+      avatar: '🥾',
+      city: 'Gualán, Zacapa',
+      level: 'Intermedio 🥾',
+      role: 'user',
+      is_pro: false,
+      status: 'active',
+      conquered_routes: ['acatenango', 'pacaya']
+    };
+    await enterHikerApp();
+    showToast('👀 Modo Demo activo (crea cuenta para guardar en la nube)');
+  }
+
+  async function logoutSupabase() {
+    try {
+      if (!appState.isGuestDemo) {
+        await sb.auth.signOut();
+      }
+    } catch (e) {
+      console.warn(e);
+    }
+    appState.currentProfile = null;
+    appState.isGuestDemo = false;
+    await loadPublicCountsAndRoutes();
+    showAuthScreen();
+    showToast('👋 Sesión cerrada');
+  }
+
+  // =========================================================================
+  // 4. PARSER & EXPORTADOR REAL DE ARCHIVOS GPX (XML + HAVERSINE)
+  // =========================================================================
+  function haversineDistanceKm(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+
+  async function handleImportGpxFile(event, fromAdmin = false) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async function (e) {
+      try {
+        const xmlText = e.target.result;
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(xmlText, 'application/xml');
+
+        if (xmlDoc.querySelector('parsererror')) {
+          throw new Error('Archivo GPX inválido');
+        }
+
+        const trackName = xmlDoc.querySelector('trk > name, rte > name, metadata > name')?.textContent?.trim() ||
+                          file.name.replace(/\.gpx$/i, '').replace(/[-_]/g, ' ');
+
+        let ptNodes = Array.from(xmlDoc.querySelectorAll('trkpt'));
+        if (!ptNodes.length) ptNodes = Array.from(xmlDoc.querySelectorAll('rtept'));
+
+        if (ptNodes.length < 2) {
+          showToast('⚠️ El archivo GPX debe tener al menos 2 coordenadas');
+          return;
+        }
+
+        const rawCoords = [];
+        const rawElevations = [];
+
+        ptNodes.forEach(node => {
+          const lat = parseFloat(node.getAttribute('lat'));
+          const lon = parseFloat(node.getAttribute('lon'));
+          const ele = parseFloat(node.querySelector('ele')?.textContent || '0');
+          if (!isNaN(lat) && !isNaN(lon)) {
+            rawCoords.push([lat, lon, !isNaN(ele) && ele > 0 ? Math.round(ele) : 1500]);
+            if (!isNaN(ele) && ele > 0) rawElevations.push(Math.round(ele));
+          }
+        });
+
+        let totalDistKm = 0;
+        let elevGain = 0;
+        for (let i = 1; i < rawCoords.length; i++) {
+          totalDistKm += haversineDistanceKm(rawCoords[i - 1][0], rawCoords[i - 1][1], rawCoords[i][0], rawCoords[i][1]);
+          if (rawCoords[i][2] > rawCoords[i - 1][2]) {
+            elevGain += (rawCoords[i][2] - rawCoords[i - 1][2]);
+          }
+        }
+
+        const step = Math.max(1, Math.floor(rawCoords.length / 100));
+        const sampledCoords = rawCoords.filter((_, idx) => idx === 0 || idx === rawCoords.length - 1 || idx % step === 0);
+
+        const distRounded = Math.max(0.2, Number(totalDistKm.toFixed(2)));
+        const elevRounded = Math.max(45, Math.round(elevGain));
+        const difficulty = distRounded > 12 ? 'Alta' : distRounded > 6 ? 'Moderada' : 'Fácil';
+        const profile = appState.currentProfile;
+        const routeStatus = (fromAdmin || profile?.role === 'admin') ? 'approved' : 'pending';
+
+        let createdRouteObj = null;
+
+        // Guardar en Supabase public.routes si el usuario está autenticado
+        if (profile && !appState.isGuestDemo) {
+          const { data: inserted, error } = await sb.from('routes').insert([{
+            title: trackName,
+            region: profile.city || 'Guatemala',
+            distance_km: distRounded,
+            elevation_gain: elevRounded,
+            difficulty,
+            coords: sampledCoords,
+            status: routeStatus,
+            created_by: profile.id
+          }]).select().single();
+
+          if (!error && inserted) {
+            createdRouteObj = mapDbRouteToAppRoute(inserted);
+          }
+        }
+
+        if (!createdRouteObj) {
+          createdRouteObj = {
+            id: 'gpx-local-' + Date.now(),
+            dbId: null,
+            name: trackName,
+            region: profile?.city || 'Guatemala',
+            difficulty,
+            distance: distRounded,
+            elevationGain: elevRounded,
+            maxAltitude: rawElevations.length ? Math.max(...rawElevations) : 2000,
+            estimatedTime: '2h 30m',
+            color: '#0EA5E9',
+            emoji: '🛰️',
+            status: 'approved',
+            authorName: profile?.name || 'Senderista',
+            description: `Track GPX (${distRounded} km • +${elevRounded}m)`,
+            coords: sampledCoords.map(c => [c[0], c[1]]),
+            elevationProfile: sampledCoords.map(c => c[2]),
+            waypoints: []
+          };
+        }
+
+        appState.allRoutes.unshift(createdRouteObj);
+        appState.localRecordedTracks.unshift({
+          name: `${trackName} (GPX)`,
+          distance: distRounded,
+          elevationGain: elevRounded,
+          duration: 'GPX Importado',
+          coords: sampledCoords.map(c => [c[0], c[1]])
+        });
+
+        fireCelebrationConfetti();
+
+        if (fromAdmin) {
+          await refreshAdminFromSupabase();
+          showToast(`🛰️ GPX "${trackName}" publicado en Supabase`);
+        } else {
+          switchTab('explorar');
+          renderRoutesOnMap();
+          updateProfileAndHeaderStats();
+          if (createdRouteObj.status === 'approved') {
+            setTimeout(() => focusAndOpenRoute(createdRouteObj.id), 200);
+            showToast(`🛰️ GPX cargado: ${distRounded} km • +${elevRounded}m`);
+          } else {
+            showToast(`⏳ GPX enviado a Supabase para aprobación del Administrador`);
+          }
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('⚠️ Error al procesar el archivo .GPX');
+      } finally {
+        event.target.value = '';
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function downloadRealGpxFile(routeId) {
+    const route = appState.allRoutes.find(r => r.id === routeId);
+    if (!route) return;
+    const pts = route.coords.map((c, idx) => {
+      const ele = route.elevationProfile?.[idx % route.elevationProfile.length] || route.maxAltitude || 1500;
+      return `      <trkpt lat="${c[0]}" lon="${c[1]}"><ele>${ele}</ele></trkpt>`;
+    }).join('\n');
+
+    const wpts = (route.waypoints || []).map(w =>
+      `  <wpt lat="${w.lat}" lon="${w.lng}"><name>${w.title}</name><desc>${w.tip}</desc></wpt>`
+    ).join('\n');
+
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="RutasVivas GT" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>${route.name}</name></metadata>
+${wpts}
+  <trk>
+    <name>${route.name}</name>
+    <trkseg>
+${pts}
+    </trkseg>
+  </trk>
+</gpx>`;
+
+    const blob = new Blob([gpx], { type: 'application/gpx+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${route.id}-rutasvivas.gpx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`📥 ${route.id}-rutasvivas.gpx descargado`);
+  }
+
+  // =========================================================================
+  // 5. VISTAS Y MAPA DEL SENDERISTA
+  // =========================================================================
+  async function enterHikerApp() {
+    const profile = appState.currentProfile;
+    if (!profile) return;
+
+    await syncRoutesFromSupabase(false);
+
+    document.getElementById('env-loading').classList.add('hidden');
+    document.getElementById('env-auth').classList.add('hidden');
+    document.getElementById('env-admin').classList.add('hidden');
+    document.getElementById('env-hiker').classList.remove('hidden');
+
+    document.getElementById('hiker-header-avatar').textContent = profile.avatar || '🥾';
+    document.getElementById('hiker-header-name').textContent = profile.name;
+    document.getElementById('hiker-header-handle').textContent = `${profile.username} • ${profile.city}`;
+
+    const adminBtn = document.getElementById('btn-switch-to-admin');
+    if (profile.role === 'admin') {
+      adminBtn.classList.remove('hidden');
+    } else {
+      adminBtn.classList.add('hidden');
+    }
+
+    const guestPill = document.getElementById('guest-pill');
+    if (appState.isGuestDemo) {
+      guestPill.classList.remove('hidden');
+    } else {
+      guestPill.classList.add('hidden');
+    }
+
+    if (!exploreMap) {
+      initExploreMap();
+    } else {
+      renderRoutesOnMap();
+      setTimeout(() => exploreMap.invalidateSize(), 120);
+    }
+
+    renderSponsoredChallengeBanner();
+    renderStravaFeed();
+    updateProfileAndHeaderStats();
+  }
+
+  function initExploreMap() {
+    exploreMap = L.map('explore-map', { zoomControl: true, attributionControl: true }).setView([14.85, -90.45], 8);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      subdomains: 'abcd',
+      maxZoom: 18
+    }).addTo(exploreMap);
+
+    routesLayerGroup = L.layerGroup().addTo(exploreMap);
+    exploreMap.on('click', () => closeWikilocSheet());
+    renderRoutesOnMap();
+  }
+
+  function createPointIcon(type, color = '#10B981') {
+    if (type === 'start') {
+      return L.divIcon({
+        className: 'custom-leaflet-icon',
+        html: `<div class="marker-badge w-7 h-7 rounded-full bg-emerald-500 text-white text-xs font-black">▶</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
+      });
+    }
+    if (type === 'waypoint') {
+      return L.divIcon({
+        className: 'custom-leaflet-icon',
+        html: `<div class="marker-badge w-7 h-7 rounded-full bg-sky-500 text-white text-xs">📍</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
+      });
+    }
+    return L.divIcon({
+      className: 'custom-leaflet-icon',
+      html: `<div class="marker-badge w-9 h-9 rounded-2xl text-base text-white" style="background:${color}">🏁</div>`,
+      iconSize: [36, 36],
+      iconAnchor: [18, 18]
+    });
+  }
+
+  function getApprovedFilteredRoutes() {
+    return appState.allRoutes.filter(r => {
+      if (r.status !== 'approved') return false;
+      const matchDiff = uiState.difficultyFilter === 'all' || r.difficulty === uiState.difficultyFilter;
+      const q = uiState.searchQuery.toLowerCase().trim();
+      const matchQuery = !q || r.name.toLowerCase().includes(q) || r.region.toLowerCase().includes(q);
+      return matchDiff && matchQuery;
+    });
+  }
+
+  function renderRoutesOnMap() {
+    if (!routesLayerGroup) return;
+    routesLayerGroup.clearLayers();
+    const profile = appState.currentProfile;
+    const conqueredList = Array.isArray(profile?.conquered_routes) ? profile.conquered_routes : [];
+    const approvedAll = appState.allRoutes.filter(r => r.status === 'approved');
+    document.getElementById('count-routes-all').textContent = approvedAll.length;
+
+    const filtered = getApprovedFilteredRoutes();
+
+    filtered.forEach(route => {
+      if (!route.coords?.length) return;
+
+      const haloLine = L.polyline(route.coords, { color: '#ffffff', weight: 8, opacity: 0.9, lineCap: 'round' });
+      const mainLine = L.polyline(route.coords, { color: route.color, weight: 5, opacity: 0.95, lineCap: 'round' });
+      mainLine.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        openWikilocSheet(route.id);
+      });
+
+      routesLayerGroup.addLayer(haloLine);
+      routesLayerGroup.addLayer(mainLine);
+
+      const startMarker = L.marker(route.coords[0], { icon: createPointIcon('start') });
+      startMarker.on('click', (e) => { L.DomEvent.stopPropagation(e); openWikilocSheet(route.id); });
+      routesLayerGroup.addLayer(startMarker);
+
+      (route.waypoints || []).forEach(wp => {
+        const wpMarker = L.marker([wp.lat, wp.lng], { icon: createPointIcon('waypoint') });
+        wpMarker.bindPopup(`<strong style="color:#0284C7;font-size:12px;">${wp.title}</strong><p style="margin:4px 0 0;font-size:11px;">${wp.tip}</p>`);
+        routesLayerGroup.addLayer(wpMarker);
+      });
+
+      const endMarker = L.marker(route.coords[route.coords.length - 1], { icon: createPointIcon('end', route.color) });
+      endMarker.on('click', (e) => { L.DomEvent.stopPropagation(e); openWikilocSheet(route.id); });
+      routesLayerGroup.addLayer(endMarker);
+    });
+
+    const container = document.getElementById('routes-carousel');
+    container.innerHTML = filtered.map(r => {
+      const isConquered = conqueredList.includes(r.id);
+      return `
+        <div onclick="focusAndOpenRoute('${r.id}')" class="min-w-[235px] bg-white/95 backdrop-blur-sm rounded-2xl p-3 shadow-lg border-2 ${isConquered ? 'border-amber-300' : 'border-white'} cursor-pointer shrink-0 active:scale-95 transition">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-lg">${r.emoji}</span>
+            <span class="text-[10px] font-black px-2 py-0.5 rounded-full text-white" style="background:${r.color}">${r.difficulty}</span>
+          </div>
+          <h4 class="font-display font-extrabold text-xs text-slate-900 mt-1 truncate">${r.name}</h4>
+          <p class="text-[10px] font-bold text-slate-500 truncate">${r.region}</p>
+          <div class="flex items-center gap-2.5 mt-2 pt-1.5 border-t border-slate-100 text-[11px] font-black text-slate-800">
+            <span>📏 ${r.distance} km</span>
+            <span>📈 +${r.elevationGain}m</span>
+            <span>⏱️ ${r.estimatedTime}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function focusAndOpenRoute(routeId) {
+    const route = appState.allRoutes.find(r => r.id === routeId);
+    if (!route) return;
+    exploreMap.fitBounds(L.latLngBounds(route.coords), { padding: [55, 55], maxZoom: 14 });
+    openWikilocSheet(routeId);
+  }
+
+  function fitAllRoutesBounds() {
+    const coords = getApprovedFilteredRoutes().flatMap(r => r.coords);
+    if (coords.length) exploreMap.fitBounds(L.latLngBounds(coords), { padding: [45, 45] });
+    closeWikilocSheet();
+  }
+
+  function setDifficultyFilter(diff) {
+    uiState.difficultyFilter = diff;
+    document.querySelectorAll('.diff-chip').forEach(btn => {
+      btn.className = 'diff-chip px-3 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm bg-white/95 text-slate-700 border border-slate-200 whitespace-nowrap';
+    });
+    const active = document.getElementById(`chip-${diff}`);
+    if (active) active.className = 'diff-chip px-3 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm bg-gradient-to-r from-emerald-500 to-teal-500 text-white whitespace-nowrap';
+    renderRoutesOnMap();
+  }
+
+  function filterRoutesOnMap() {
+    uiState.searchQuery = document.getElementById('route-search-input').value;
+    renderRoutesOnMap();
+  }
+
+  function generateElevationSVG(profile, color) {
+    if (!profile || profile.length < 2) return '';
+    const minVal = Math.min(...profile);
+    const maxVal = Math.max(...profile);
+    const range = Math.max(1, maxVal - minVal);
+    const width = 320, height = 78, padX = 12, padY = 12;
+    const points = profile.map((alt, idx) => {
+      const x = padX + (idx / (profile.length - 1)) * (width - padX * 2);
+      const y = height - padY - ((alt - minVal) / range) * (height - padY * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+
+    return `
+      <div class="bg-white rounded-2xl p-3 border border-amber-200/80 mb-3 shadow-xs">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-[11px] font-black uppercase text-slate-700">Altimetría GPS</span>
+          <span class="text-[11px] font-black text-sunrise-600">Cumbre: ${maxVal.toLocaleString()} msnm</span>
+        </div>
+        <svg viewBox="0 0 ${width} ${height}" class="w-full h-20">
+          <polyline fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" points="${points}" />
+        </svg>
+      </div>
+    `;
+  }
+
+  function openWikilocSheet(routeId) {
+    const route = appState.allRoutes.find(r => r.id === routeId);
+    const profile = appState.currentProfile;
+    if (!route || !profile) return;
+
+    const conqueredList = Array.isArray(profile.conquered_routes) ? profile.conquered_routes : [];
+    const isConquered = conqueredList.includes(route.id);
+
+    document.getElementById('wikiloc-sheet-body').innerHTML = `
+      <div class="rounded-3xl p-4 text-white mb-3 shadow-md" style="background: linear-gradient(135deg, ${route.color}, #F59E0B);">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-black uppercase bg-white text-slate-900 px-2.5 py-0.5 rounded-full">${route.difficulty}</span>
+            <h2 class="font-display text-lg font-black leading-tight mt-1">${route.name}</h2>
+            <p class="text-xs font-bold text-white/90 mt-0.5">${route.region}</p>
+          </div>
+          <span class="text-3xl bg-white/25 p-2 rounded-2xl">${route.emoji}</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-4 gap-1.5 mb-3 text-center">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-2">
+          <span class="text-[9px] font-extrabold uppercase text-emerald-700 block">Distancia</span>
+          <span class="text-xs font-black text-slate-900">${route.distance} km</span>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-2">
+          <span class="text-[9px] font-extrabold uppercase text-amber-700 block">Desnivel +</span>
+          <span class="text-xs font-black text-slate-900">+${route.elevationGain}m</span>
+        </div>
+        <div class="bg-sky-50 border border-sky-200 rounded-2xl p-2">
+          <span class="text-[9px] font-extrabold uppercase text-sky-700 block">Alt. Máx</span>
+          <span class="text-xs font-black text-slate-900">${route.maxAltitude}m</span>
+        </div>
+        <div class="bg-orange-50 border border-orange-200 rounded-2xl p-2">
+          <span class="text-[9px] font-extrabold uppercase text-orange-700 block">Tiempo</span>
+          <span class="text-xs font-black text-slate-900">${route.estimatedTime}</span>
+        </div>
+      </div>
+
+      ${generateElevationSVG(route.elevationProfile, route.color)}
+
+      <p class="text-xs font-semibold text-slate-600 leading-relaxed mb-3">${route.description}</p>
+
+      <div class="grid grid-cols-2 gap-2 mb-2.5">
+        <button onclick="startFollowingRoute('${route.id}')" class="py-3 px-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black text-xs shadow-md">
+          🧭 Seguir ruta
+        </button>
+        <button onclick="downloadRealGpxFile('${route.id}')" class="py-3 px-3 rounded-2xl bg-amber-400 text-slate-950 font-black text-xs shadow-md">
+          📥 Descargar .GPX
+        </button>
+      </div>
+
+      <button onclick="toggleConquerRoute('${route.id}')" class="w-full py-3 mb-2.5 rounded-2xl ${isConquered ? 'bg-slate-100 text-slate-600' : 'bg-sunrise-500 text-white shadow-md'} font-black text-xs">
+        ${isConquered ? '✔ En tu Pasaporte (Desmarcar)' : '🏆 ¡Ya conquisté esta cumbre! Estampar sello'}
+      </button>
+
+      <button onclick="openGuideBooking('${route.name}', 'Guía Local Certificado', 35)" class="w-full py-2.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 font-extrabold text-xs">
+        🧭 Reservar Guía Local Verificado ($35)
+      </button>
+    `;
+
+    const sheet = document.getElementById('wikiloc-sheet');
+    sheet.classList.remove('closed');
+    sheet.classList.add('open');
+  }
+
+  function closeWikilocSheet() {
+    const sheet = document.getElementById('wikiloc-sheet');
+    sheet.classList.remove('open');
+    sheet.classList.add('closed');
+  }
+
+  function startFollowingRoute(routeId) {
+    const route = appState.allRoutes.find(r => r.id === routeId);
+    if (!route) return;
+    closeWikilocSheet();
+    document.getElementById('following-route-name').textContent = `${route.name} (${route.distance} km)`;
+    document.getElementById('following-banner').classList.remove('hidden');
+    showToast(`🧭 Navegando: ${route.name}`);
+  }
+
+  function stopFollowingRoute() {
+    document.getElementById('following-banner').classList.add('hidden');
+  }
+
+  // Sincronización en tiempo real de rutas conquistadas con Supabase
+  async function toggleConquerRoute(routeId) {
+    const profile = appState.currentProfile;
+    if (!profile) return;
+
+    const currentList = Array.isArray(profile.conquered_routes) ? [...profile.conquered_routes] : [];
+    const idx = currentList.indexOf(routeId);
+    let added = false;
+
+    if (idx === -1) {
+      currentList.push(routeId);
+      added = true;
+    } else {
+      currentList.splice(idx, 1);
+    }
+
+    profile.conquered_routes = currentList;
+
+    if (!appState.isGuestDemo) {
+      const { error } = await sb
+        .from('profiles')
+        .update({ conquered_routes: currentList })
+        .eq('id', profile.id);
+
+      if (error) {
+        showToast('⚠️ Error guardando en Supabase: ' + error.message);
+        return;
+      }
+    }
+
+    if (added) {
+      fireCelebrationConfetti();
+      showToast('🏆 ¡Sello estampado y guardado en la nube!');
+    } else {
+      showToast('Sello removido de tu pasaporte');
+    }
+
+    openWikilocSheet(routeId);
+    renderRoutesOnMap();
+    updateProfileAndHeaderStats();
+  }
+
+  // =========================================================================
+  // 6. GRABADOR GPS EN VIVO -> PUBLICACIÓN EN SUPABASE
+  // =========================================================================
+  function initRecordMap() {
+    if (recordMap) return;
+    const startPos = [15.1180, -89.3820];
+    recordMap = L.map('record-map', { zoomControl: false, attributionControl: false }).setView(startPos, 14);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 18 }).addTo(recordMap);
+    recordPolyline = L.polyline([], { color: '#F97316', weight: 6, opacity: 0.95 }).addTo(recordMap);
+    recordWaypointsLayer = L.layerGroup().addTo(recordMap);
+    const runnerIcon = L.divIcon({
+      className: 'custom-leaflet-icon',
+      html: `<div class="w-5 h-5 rounded-full bg-sunrise-500 border-3 border-white shadow-lg gps-pulse"></div>`,
+      iconSize: [20, 20],
+      iconAnchor: [10, 10]
+    });
+    recordMarker = L.marker(startPos, { icon: runnerIcon }).addTo(recordMap);
+  }
+
+  function toggleSimulationMode() {
+    recState.useSimulator = !recState.useSimulator;
+    const btn = document.getElementById('btn-sim-toggle');
+    const lbl = document.getElementById('gps-mode-label');
+    btn.textContent = recState.useSimulator ? 'Simulador: ON' : 'GPS Real';
+    lbl.textContent = recState.useSimulator ? 'GPS Listo (Simulador ON)' : 'GPS Real del Teléfono';
+  }
+
+  function formatSecondsToHMS(totalSec) {
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    return [hrs, mins, secs].map(v => String(v).padStart(2, '0')).join(':');
+  }
+
+  function pushNewGpsCoordinate(lat, lng, altitude = null) {
+    const newPt = [Number(lat.toFixed(6)), Number(lng.toFixed(6))];
+    if (recState.coords.length > 0) {
+      const prev = recState.coords[recState.coords.length - 1];
+      const deltaKm = haversineDistanceKm(prev[0], prev[1], newPt[0], newPt[1]);
+      recState.distanceKm += deltaKm;
+      recState.elevationGain += altitude ? Math.max(0, altitude) : (deltaKm * 65);
+    }
+    recState.coords.push(newPt);
+    recordPolyline.setLatLngs(recState.coords);
+    recordMarker.setLatLng(newPt);
+    recordMap.panTo(newPt);
+  }
+
+  function startRecording() {
+    initRecordMap();
+    recState.isRecording = true;
+    recState.isPaused = false;
+    recState.seconds = 0;
+    recState.distanceKm = 0;
+    recState.elevationGain = 0;
+    recState.simStep = 0;
+    recState.waypoints = [];
+    recState.coords = [];
+
+    recordWaypointsLayer.clearLayers();
+    recordPolyline.setLatLngs([]);
+
+    if (!recState.useSimulator && 'geolocation' in navigator) {
+      recState.watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (!recState.isRecording || recState.isPaused) return;
+          pushNewGpsCoordinate(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => {
+          showToast('⚠️ Sin señal GPS, activando simulador');
+          recState.useSimulator = true;
+        },
+        { enableHighAccuracy: true, maximumAge: 1000 }
+      );
+    } else {
+      const initialCoord = [15.1180, -89.3820];
+      recState.coords = [initialCoord];
+      recordPolyline.setLatLngs(recState.coords);
+      recordMarker.setLatLng(initialCoord);
+      recordMap.setView(initialCoord, 15);
+    }
+
+    document.getElementById('rec-controls-idle').classList.add('hidden');
+    document.getElementById('rec-controls-active').classList.remove('hidden');
+    document.getElementById('btn-add-waypoint').disabled = false;
+    document.getElementById('live-rec-indicator').classList.remove('hidden');
+    document.getElementById('live-rec-indicator').classList.add('flex');
+
+    recState.timerInterval = setInterval(() => {
+      if (!recState.isRecording || recState.isPaused) return;
+      recState.seconds += 1;
+
+      if (recState.useSimulator) {
+        recState.simStep += 1;
+        const last = recState.coords[recState.coords.length - 1] || [15.1180, -89.3820];
+        const nextLat = last[0] + 0.00028 + Math.sin(recState.simStep * 0.35) * 0.00012;
+        const nextLng = last[1] - 0.00032 + Math.cos(recState.simStep * 0.25) * 0.00014;
+        pushNewGpsCoordinate(nextLat, nextLng);
+      }
+
+      const timeStr = formatSecondsToHMS(recState.seconds);
+      document.getElementById('rec-timer-display').textContent = timeStr;
+      document.getElementById('header-rec-timer').textContent = timeStr.slice(3);
+      document.getElementById('rec-dist-display').textContent = recState.distanceKm.toFixed(2);
+      document.getElementById('rec-elev-display').textContent = `+${Math.round(recState.elevationGain)}`;
+      if (recState.distanceKm > 0.02) {
+        const pace = (recState.seconds / 60) / recState.distanceKm;
+        document.getElementById('rec-pace-display').textContent = `${Math.floor(pace)}:${String(Math.floor((pace % 1) * 60)).padStart(2, '0')}`;
+      }
+    }, 1000);
+
+    showToast('🛰️ Grabación GPS iniciada');
+  }
+
+  function togglePauseRecording() {
+    recState.isPaused = !recState.isPaused;
+    document.getElementById('btn-pause-rec').innerHTML = recState.isPaused ? '<span>▶️</span> Reanudar' : '<span>⏸️</span> Pausar';
+  }
+
+  function openWaypointModal() {
+    if (!recState.isRecording) return;
+    document.getElementById('wp-title-input').value = '';
+    openModal('waypoint-modal');
+  }
+
+  function selectWpPreset(label) {
+    document.getElementById('wp-title-input').value = label;
+  }
+
+  function saveWaypointDuringRecording() {
+    const title = document.getElementById('wp-title-input').value.trim() || '📍 Punto clave';
+    const pos = recState.coords[recState.coords.length - 1] || [15.1180, -89.3820];
+    recState.waypoints.push({ lat: pos[0], lng: pos[1], title, tip: 'Waypoint de usuario' });
+    if (recordWaypointsLayer) L.marker(pos, { icon: createPointIcon('waypoint') }).addTo(recordWaypointsLayer);
+    document.getElementById('rec-waypoints-count').textContent = recState.waypoints.length;
+    closeModal('waypoint-modal');
+    showToast('📍 Waypoint guardado');
+  }
+
+  function openSaveTrackModal() {
+    recState.isPaused = true;
+    document.getElementById('save-track-summary').textContent = `${recState.distanceKm.toFixed(2)} km • +${Math.round(recState.elevationGain)} m • ${formatSecondsToHMS(recState.seconds)}`;
+    document.getElementById('track-name-input').value = 'Sendero Sierra de las Minas';
+    openModal('save-track-modal');
+  }
+
+  function resetRecorderState() {
+    clearInterval(recState.timerInterval);
+    if (recState.watchId !== null && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(recState.watchId);
+      recState.watchId = null;
+    }
+    recState.isRecording = false;
+    recState.isPaused = false;
+    document.getElementById('rec-controls-active').classList.add('hidden');
+    document.getElementById('rec-controls-idle').classList.remove('hidden');
+    document.getElementById('btn-add-waypoint').disabled = true;
+    document.getElementById('live-rec-indicator').classList.add('hidden');
+    document.getElementById('live-rec-indicator').classList.remove('flex');
+  }
+
+  function discardRecording() {
+    resetRecorderState();
+    closeModal('save-track-modal');
+  }
+
+  async function finalizeAndSaveTrack() {
+    const profile = appState.currentProfile;
+    if (!profile) return;
+
+    const name = document.getElementById('track-name-input').value.trim() || 'Ruta GPS Explorada';
+    const note = document.getElementById('track-note-input').value.trim() || '¡Increíble recorrido grabado en vivo!';
+    const distNum = Math.max(0.45, Number(recState.distanceKm.toFixed(2)));
+    const elevNum = Math.max(35, Math.round(recState.elevationGain));
+    const timeStr = formatSecondsToHMS(recState.seconds);
+    const coords = recState.coords.length >= 2 ? recState.coords : [[15.1180, -89.3820], [15.1250, -89.3900]];
+    const coordsWithEle = coords.map((c, i) => [c[0], c[1], 1400 + i * 25]);
+
+    appState.localRecordedTracks.unshift({
+      name,
+      distance: distNum,
+      elevationGain: elevNum,
+      duration: timeStr,
+      coords
+    });
+
+    appState.feed.unshift({
+      id: 'act-' + Date.now(),
+      userName: profile.name,
+      userAvatar: profile.avatar || '🥾',
+      avatarBg: 'from-sunrise-500 to-sunyellow-400',
+      timeAgo: 'Justo ahora',
+      title: `${name} 🥾☀️`,
+      routeName: name,
+      distance: `${distNum} km`,
+      elevation: `+${elevNum} m`,
+      duration: timeStr,
+      note,
+      kudos: 1,
+      kudoed: true,
+      routeColor: '#F97316',
+      svgPath: 'M 15 68 Q 85 52, 160 35 T 285 15',
+      comments: []
+    });
+
+    // Guardar ruta en Supabase public.routes
+    if (!appState.isGuestDemo) {
+      const { error } = await sb.from('routes').insert([{
+        title: name,
+        region: profile.city || 'Guatemala',
+        distance_km: distNum,
+        elevation_gain: elevNum,
+        difficulty: distNum > 10 ? 'Alta' : 'Moderada',
+        coords: coordsWithEle,
+        status: profile.role === 'admin' ? 'approved' : 'pending',
+        created_by: profile.id
+      }]);
+
+      if (error) {
+        showToast('⚠️ Guardado en Feed, pero error subiendo ruta: ' + error.message);
+      } else {
+        showToast('☁️ ¡Ruta guardada en Supabase y publicada en Comunidad!');
+      }
+    } else {
+      showToast('🎉 ¡Publicada en Comunidad! (Crea cuenta para guardar en nube)');
+    }
+
+    resetRecorderState();
+    closeModal('save-track-modal');
+    updateProfileAndHeaderStats();
+    renderStravaFeed();
+    fireCelebrationConfetti();
+    switchTab('feed');
+  }
+
+  // =========================================================================
+  // 7. FEED SOCIAL & PERFIL SENDERISTA
+  // =========================================================================
+  function renderSponsoredChallengeBanner() {
+    const ch = appState.sponsoredChallenge;
+    const stats = calculateUserTotalStats(appState.currentProfile);
+    const pct = Math.min(100, Math.round((stats.totalKm / Math.max(1, ch.goalKm)) * 100));
+
+    document.getElementById('sponsored-challenge-container').innerHTML = `
+      <div class="rounded-3xl bg-gradient-to-r from-sunrise-500 via-amber-500 to-sunyellow-400 p-4 text-white shadow-lg shadow-orange-400/20">
+        <span class="inline-block text-[10px] font-black uppercase bg-white/25 px-2.5 py-0.5 rounded-full mb-1">
+          🔥 Reto Patrocinado • ${ch.sponsor}
+        </span>
+        <h2 class="font-display font-black text-base leading-tight">${ch.title}</h2>
+        <div class="mt-2.5 bg-black/20 rounded-full h-2.5 p-0.5">
+          <div class="h-full bg-white rounded-full transition-all" style="width:${pct}%"></div>
+        </div>
+        <div class="flex justify-between text-[10px] font-extrabold mt-1 text-amber-50">
+          <span>${stats.totalKm.toFixed(1)} / ${ch.goalKm} km completados</span>
+          <span>Insignia Dorada 🏅</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderStravaFeed() {
+    const container = document.getElementById('strava-feed-list');
+    container.innerHTML = appState.feed.map(act => `
+      <article class="bg-white rounded-3xl p-4 border border-amber-200/70 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-2xl bg-gradient-to-br ${act.avatarBg} text-white text-lg flex items-center justify-center shadow-xs">
+              ${act.userAvatar}
+            </div>
+            <div>
+              <h4 class="font-extrabold text-xs text-slate-900">${act.userName}</h4>
+              <p class="text-[10px] font-bold text-slate-400">${act.timeAgo} • ${act.routeName}</p>
+            </div>
+          </div>
+          <span class="text-base">🏔️</span>
+        </div>
+
+        <h3 class="font-display font-black text-sm text-slate-900 mb-1">${act.title}</h3>
+        <p class="text-xs text-slate-600 mb-3">${act.note}</p>
+
+        <div class="rounded-2xl bg-gradient-to-br from-emerald-50 via-amber-50 to-sky-50 border border-emerald-200/60 p-3 mb-3">
+          <svg viewBox="0 0 300 84" class="w-full h-16">
+            <path d="${act.svgPath}" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round"/>
+            <path d="${act.svgPath}" fill="none" stroke="${act.routeColor}" stroke-width="4.5" stroke-linecap="round"/>
+            <circle cx="15" cy="68" r="5" fill="#10B981" stroke="#fff" stroke-width="2"/>
+            <circle cx="285" cy="14" r="6" fill="#F97316" stroke="#fff" stroke-width="2"/>
+          </svg>
+          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-white/80 text-center">
+            <div><span class="text-[9px] font-extrabold uppercase text-slate-400 block">Distancia</span><span class="text-xs font-black text-slate-900">${act.distance}</span></div>
+            <div><span class="text-[9px] font-extrabold uppercase text-slate-400 block">Desnivel +</span><span class="text-xs font-black text-emerald-700">${act.elevation}</span></div>
+            <div><span class="text-[9px] font-extrabold uppercase text-slate-400 block">Tiempo</span><span class="text-xs font-black text-slate-900">${act.duration}</span></div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <button onclick="giveKudos('${act.id}')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl ${act.kudoed ? 'bg-gradient-to-r from-sunrise-500 to-amber-400 text-white shadow-sm' : 'bg-amber-50 text-amber-800 border border-amber-200'} font-black text-xs transition active:scale-95">
+            <span>👏</span><span>¡Ánimo! (${act.kudos})</span>
+          </button>
+          <span class="text-[11px] font-bold text-slate-400">💬 ${act.comments.length} comentarios</span>
+        </div>
+
+        ${act.comments.length ? `<div class="mt-2 pt-2 border-t border-slate-100 space-y-1">${act.comments.map(c => `<p class="text-[11px] text-slate-700"><strong>${c.author}:</strong> ${c.text}</p>`).join('')}</div>` : ''}
+
+        <div class="mt-2.5 flex gap-1.5">
+          <input id="comment-input-${act.id}" type="text" placeholder="Escribe un comentario..." class="flex-1 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+          <button onclick="addFeedComment('${act.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-white font-extrabold text-xs">Enviar</button>
+        </div>
+      </article>
+    `).join('');
+  }
+
+  function giveKudos(activityId) {
+    const act = appState.feed.find(a => a.id === activityId);
+    if (!act) return;
+    act.kudoed = !act.kudoed;
+    act.kudos += act.kudoed ? 1 : -1;
+    if (act.kudoed && typeof confetti === 'function') {
+      confetti({ particleCount: 25, spread: 45, origin: { y: 0.7 }, colors: ['#F97316', '#FACC15', '#10B981'] });
+    }
+    renderStravaFeed();
+  }
+
+  function addFeedComment(activityId) {
+    const profile = appState.currentProfile;
+    const input = document.getElementById(`comment-input-${activityId}`);
+    const text = input?.value.trim();
+    if (!text || !profile) return;
+    const act = appState.feed.find(a => a.id === activityId);
+    act.comments.push({ author: profile.name, text });
+    renderStravaFeed();
+  }
+
+  function calculateUserTotalStats(profile) {
+    if (!profile) return { conqueredCount: 0, totalKm: 0, totalElev: 0 };
+    const conqueredIds = Array.isArray(profile.conquered_routes) ? profile.conquered_routes : [];
+    const conqueredRoutes = appState.allRoutes.filter(r => conqueredIds.includes(r.id));
+    const recKm = appState.localRecordedTracks.reduce((acc, t) => acc + Number(t.distance || 0), 0);
+    const recElev = appState.localRecordedTracks.reduce((acc, t) => acc + Number(t.elevationGain || 0), 0);
+    return {
+      conqueredCount: conqueredRoutes.length,
+      totalKm: conqueredRoutes.reduce((a, r) => a + r.distance, 0) + recKm,
+      totalElev: conqueredRoutes.reduce((a, r) => a + r.elevationGain, 0) + recElev
+    };
+  }
+
+  function updateProfileAndHeaderStats() {
+    const profile = appState.currentProfile;
+    if (!profile) return;
+    const approvedRoutes = appState.allRoutes.filter(r => r.status === 'approved');
+    const conqueredIds = Array.isArray(profile.conquered_routes) ? profile.conquered_routes : [];
+    const stats = calculateUserTotalStats(profile);
+
+    document.getElementById('header-conquered-count').textContent = `${stats.conqueredCount}/${approvedRoutes.length}`;
+    document.getElementById('profile-card-avatar').textContent = profile.avatar || '🥾';
+    document.getElementById('profile-card-name').textContent = profile.name;
+    document.getElementById('profile-card-sub').textContent = `${profile.username} • ${profile.level}`;
+    document.getElementById('prof-stat-routes').textContent = stats.conqueredCount;
+    document.getElementById('prof-stat-km').textContent = stats.totalKm.toFixed(1);
+    document.getElementById('prof-stat-elev').textContent = `${stats.totalElev.toLocaleString()}m`;
+    document.getElementById('passport-badge-count').textContent = `${stats.conqueredCount} / ${approvedRoutes.length}`;
+
+    const proPill = document.getElementById('pro-pill');
+    const proBtn = document.getElementById('btn-toggle-pro');
+    if (profile.is_pro) {
+      proPill.classList.remove('hidden');
+      proBtn.textContent = 'Plan PRO Activo 👑';
+      proBtn.className = 'px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-black text-xs shadow-md';
+    } else {
+      proPill.classList.add('hidden');
+      proBtn.textContent = 'Activar PRO ($4.99) ✨';
+      proBtn.className = 'px-4 py-2.5 rounded-xl bg-slate-900 text-white font-black text-xs shadow-md active:scale-95 transition';
+    }
+
+    document.getElementById('passport-stamps-grid').innerHTML = approvedRoutes.map(r => {
+      const done = conqueredIds.includes(r.id);
+      return `
+        <div onclick="jumpToRouteFromProfile('${r.id}')" class="rounded-2xl p-3 border-2 border-dashed ${done ? 'bg-amber-50/90 border-amber-400' : 'bg-white border-slate-200 opacity-75'} cursor-pointer">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-2xl">${r.emoji}</span>
+            <span class="text-[10px] font-black px-2 py-0.5 rounded-full ${done ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600'}">
+              ${done ? '✔ Lograda' : `${r.maxAltitude}m`}
+            </span>
+          </div>
+          <h4 class="font-extrabold text-xs text-slate-900 line-clamp-1">${r.name}</h4>
+          <p class="text-[10px] font-bold text-slate-500 mt-0.5">${r.distance} km • +${r.elevationGain}m</p>
+        </div>
+      `;
+    }).join('');
+
+    const tracksEl = document.getElementById('recorded-tracks-list');
+    if (!appState.localRecordedTracks.length) {
+      tracksEl.innerHTML = `<div class="bg-white rounded-2xl p-4 border-2 border-dashed border-amber-200 text-center text-xs font-bold text-slate-500">Aún no tienes tracks GPX grabados o importados en esta sesión. ¡Usa <strong>Grabar</strong> o sube un archivo <strong>.GPX</strong>! 🛰️</div>`;
+    } else {
+      tracksEl.innerHTML = appState.localRecordedTracks.map((t, i) => `
+        <div class="bg-white rounded-2xl p-3.5 border border-emerald-200 shadow-xs flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h4 class="font-extrabold text-xs text-slate-900 truncate">${t.name}</h4>
+            <p class="text-[11px] font-bold text-emerald-700 mt-0.5">${t.distance} km • +${t.elevationGain}m • ${t.duration}</p>
+          </div>
+          <button onclick="downloadUserTrackAsGpx(${i})" class="px-2.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black text-[10px] shrink-0">
+            📥 .GPX
+          </button>
+        </div>
+      `).join('');
+    }
+  }
+
+  function downloadUserTrackAsGpx(index) {
+    const trk = appState.localRecordedTracks[index];
+    if (!trk) return;
+    const pts = (trk.coords || []).map(c => `      <trkpt lat="${c[0]}" lon="${c[1]}"></trkpt>`).join('\n');
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="RutasVivas GT"><trk><name>${trk.name}</name><trkseg>\n${pts}\n</trkseg></trk></gpx>`;
+    const blob = new Blob([gpx], { type: 'application/gpx+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mi-track-${index + 1}.gpx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('📥 Archivo .GPX descargado');
+  }
+
+  function sharePassportSummary() {
+    const profile = appState.currentProfile;
+    if (!profile) return;
+    const stats = calculateUserTotalStats(profile);
+    const text = `🏔️ Mi Pasaporte RutasVivas GT (${profile.name}): ${stats.conqueredCount} cumbres conquistadas • ${stats.totalKm.toFixed(1)} km recorridos • +${stats.totalElev}m desnivel ☀️`;
+    const temp = document.createElement('textarea');
+    temp.value = text;
+    document.body.appendChild(temp);
+    temp.select();
+    document.execCommand('copy');
+    document.body.removeChild(temp);
+    showToast('📋 Resumen copiado para compartir en redes');
+  }
+
+  async function requestProSubscription() {
+    const profile = appState.currentProfile;
+    if (!profile) return;
+
+    const newProState = !profile.is_pro;
+    profile.is_pro = newProState;
+
+    if (!appState.isGuestDemo) {
+      const { error } = await sb
+        .from('profiles')
+        .update({ is_pro: newProState })
+        .eq('id', profile.id);
+
+      if (error) {
+        showToast('⚠️ Error actualizando PRO: ' + error.message);
+        return;
+      }
+    }
+
+    updateProfileAndHeaderStats();
+    if (newProState) {
+      fireCelebrationConfetti();
+      showToast('👑 ¡Plan RutasVivas PRO activado en Supabase!');
+    } else {
+      showToast('Suscripción PRO desactivada');
+    }
+  }
+
+  function jumpToRouteFromProfile(routeId) {
+    switchTab('explorar');
+    setTimeout(() => focusAndOpenRoute(routeId), 150);
+  }
+
+  function openGuideBooking(routeName, guideName, price) {
+    uiState.pendingBookingInfo = { routeName, guideName, price };
+    document.getElementById('guide-modal-title').textContent = `${routeName} • ${guideName}`;
+    document.getElementById('guide-modal-price').textContent = `$${price} USD por persona (Incluye seguro básico)`;
+    document.getElementById('guide-whatsapp-input').value = '';
+    openModal('guide-modal');
+  }
+
+  function confirmGuideBooking() {
+    const profile = appState.currentProfile;
+    const phone = document.getElementById('guide-whatsapp-input').value.trim();
+    if (!phone || !uiState.pendingBookingInfo) {
+      showToast('📱 Ingresa tu WhatsApp para reservar');
+      return;
+    }
+    appState.bookings.unshift({
+      id: 'bk-' + Date.now(),
+      userName: profile ? profile.name : 'Senderista',
+      routeName: uiState.pendingBookingInfo.routeName,
+      guideName: uiState.pendingBookingInfo.guideName,
+      price: uiState.pendingBookingInfo.price,
+      whatsapp: phone,
+      status: 'pending'
+    });
+    closeModal('guide-modal');
+    fireCelebrationConfetti();
+    showToast('🚀 ¡Solicitud de guía enviada!');
+  }
+
+  // =========================================================================
+  // 8. PANEL DEL ADMINISTRADOR CONECTADO A SUPABASE EN TIEMPO REAL
+  // =========================================================================
+  async function enterAdminPanel() {
+    document.getElementById('env-loading').classList.add('hidden');
+    document.getElementById('env-auth').classList.add('hidden');
+    document.getElementById('env-hiker').classList.add('hidden');
+    document.getElementById('env-admin').classList.remove('hidden');
+    await refreshAdminFromSupabase();
+  }
+
+  function switchAdminTab(tab) {
+    ['resumen', 'usuarios', 'rutas', 'monetizacion'].forEach(t => {
+      document.getElementById(`admin-view-${t}`).classList.toggle('hidden', t !== tab);
+      const navBtn = document.getElementById(`adm-nav-${t}`);
+      navBtn.className = t === tab
+        ? 'adm-nav-btn flex-1 py-1 rounded-xl flex flex-col items-center gap-0.5 text-amber-400 font-black'
+        : 'adm-nav-btn flex-1 py-1 rounded-xl flex flex-col items-center gap-0.5 text-slate-400 font-bold';
+    });
+    renderAdminDashboardUI();
+  }
+
+  async function refreshAdminFromSupabase() {
+    try {
+      const { data: profiles, error: pErr } = await sb
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (!pErr && Array.isArray(profiles)) {
+        appState.allProfiles = profiles;
+      }
+
+      await syncRoutesFromSupabase(true);
+      renderAdminDashboardUI();
+      showToast('🔄 Datos sincronizados desde Supabase');
+    } catch (e) {
+      console.error('Error refrescando admin:', e);
+    }
+  }
+
+  function renderAdminDashboardUI() {
+    const totalUsers = appState.allProfiles.length;
+    const proUsers = appState.allProfiles.filter(u => u.is_pro).length;
+    const approvedRoutes = appState.allRoutes.filter(r => r.status === 'approved').length;
+    const pendingRoutes = appState.allRoutes.filter(r => r.status === 'pending').length;
+    const confirmedBookings = appState.bookings.filter(b => b.status === 'confirmed');
+
+    const proRevenue = proUsers * 4.99;
+    const guideCommissions = confirmedBookings.reduce((acc, b) => acc + (b.price * 0.20), 0);
+    const sponsorRevenue = 150;
+    const totalRevenue = proRevenue + guideCommissions + sponsorRevenue;
+
+    document.getElementById('adm-kpi-revenue').textContent = `$${totalRevenue.toFixed(2)}`;
+    document.getElementById('adm-kpi-users').textContent = totalUsers;
+    document.getElementById('adm-kpi-pro').textContent = proUsers;
+    document.getElementById('adm-kpi-routes').textContent = approvedRoutes;
+    document.getElementById('adm-kpi-pending-routes').textContent = `${pendingRoutes} pendientes de aprobar`;
+    document.getElementById('adm-kpi-bookings').textContent = appState.bookings.length;
+
+    document.getElementById('admin-recent-users-list').innerHTML = appState.allProfiles.slice(0, 5).map(u => `
+      <div class="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-100">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-lg">${u.avatar || '🥾'}</span>
+          <div class="min-w-0">
+            <p class="text-xs font-extrabold text-slate-900 truncate">${u.name} <span class="text-slate-400 font-bold">${u.username}</span></p>
+            <p class="text-[10px] text-slate-500">${u.city} • ${u.email}</p>
+          </div>
+        </div>
+        <span class="text-[10px] font-black px-2 py-0.5 rounded-full ${u.is_pro ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-700'}">
+          ${u.is_pro ? 'PRO' : 'GRATIS'}
+        </span>
+      </div>
+    `).join('') || `<p class="text-xs text-slate-400">Aún no hay usuarios registrados.</p>`;
+
+    renderAdminUsers();
+    renderAdminRoutes();
+    renderAdminMonetization();
+  }
+
+  function setAdminUserFilter(filter) {
+    uiState.adminUserFilter = filter;
+    ['all', 'pro', 'free', 'suspended'].forEach(f => {
+      document.getElementById(`adm-ufilter-${f}`).className = f === filter
+        ? 'adm-ufilter flex-1 py-1.5 rounded-xl text-[11px] font-black bg-slate-900 text-white'
+        : 'adm-ufilter flex-1 py-1.5 rounded-xl text-[11px] font-black bg-slate-100 text-slate-600';
+    });
+    renderAdminUsers();
+  }
+
+  function renderAdminUsers() {
+    const q = (document.getElementById('adm-user-search')?.value || '').toLowerCase().trim();
+    const filtered = appState.allProfiles.filter(u => {
+      if (uiState.adminUserFilter === 'pro' && !u.is_pro) return false;
+      if (uiState.adminUserFilter === 'free' && u.is_pro) return false;
+      if (uiState.adminUserFilter === 'suspended' && u.status !== 'suspended') return false;
+      if (!q) return true;
+      return (u.name || '').toLowerCase().includes(q) ||
+             (u.username || '').toLowerCase().includes(q) ||
+             (u.email || '').toLowerCase().includes(q) ||
+             (u.city || '').toLowerCase().includes(q);
+    });
+
+    document.getElementById('adm-users-badge').textContent = `${filtered.length} usuarios`;
+
+    document.getElementById('admin-users-full-list').innerHTML = filtered.map(u => {
+      const conqueredCount = Array.isArray(u.conquered_routes) ? u.conquered_routes.length : 0;
+      return `
+        <div class="bg-white rounded-2xl p-3.5 border ${u.status === 'suspended' ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200'} shadow-xs">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-10 h-10 rounded-2xl bg-amber-100 flex items-center justify-center text-xl shrink-0">${u.avatar || '🥾'}</div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <h4 class="font-extrabold text-xs text-slate-900 truncate">${u.name}</h4>
+                  ${u.role === 'admin' ? '<span class="text-[9px] font-black bg-slate-900 text-amber-300 px-1.5 py-0.5 rounded">ADMIN</span>' : ''}
+                </div>
+                <p class="text-[11px] font-bold text-emerald-700 truncate">${u.username} • ${u.city}</p>
+                <p class="text-[10px] text-slate-400 truncate">${u.email} • Cumbres: ${conqueredCount}</p>
+              </div>
+            </div>
+
+            <span class="text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${u.is_pro ? 'bg-gradient-to-r from-sunrise-500 to-amber-400 text-white' : 'bg-slate-100 text-slate-600'}">
+              ${u.is_pro ? '👑 PRO' : 'Gratis'}
+            </span>
+          </div>
+
+          <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1.5">
+            <button onclick="adminToggleUserPro('${u.id}', ${!!u.is_pro})" class="flex-1 py-1.5 px-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-extrabold text-[10px]">
+              ${u.is_pro ? 'Quitar PRO' : 'Activar PRO 👑'}
+            </button>
+            <button onclick="adminToggleUserRole('${u.id}', '${u.role}')" class="py-1.5 px-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 font-extrabold text-[10px]">
+              ${u.role === 'admin' ? 'Quitar Admin' : 'Hacer Admin'}
+            </button>
+            <button onclick="adminToggleSuspendUser('${u.id}', '${u.status}')" class="py-1.5 px-2.5 rounded-xl bg-slate-100 text-slate-700 font-extrabold text-[10px]">
+              ${u.status === 'suspended' ? 'Activar' : 'Suspender'}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function adminToggleUserPro(userId, currentPro) {
+    const { error } = await sb.from('profiles').update({ is_pro: !currentPro }).eq('id', userId);
+    if (error) {
+      showToast('❌ Error RLS: ' + error.message);
+      return;
+    }
+    await refreshAdminFromSupabase();
+    showToast(`👑 Plan PRO ${!currentPro ? 'activado' : 'desactivado'}`);
+  }
+
+  async function adminToggleUserRole(userId, currentRole) {
+    const nextRole = currentRole === 'admin' ? 'user' : 'admin';
+    const { error } = await sb.from('profiles').update({ role: nextRole }).eq('id', userId);
+    if (error) {
+      showToast('❌ Error cambiando rol: ' + error.message);
+      return;
+    }
+    await refreshAdminFromSupabase();
+    showToast(`🛡️ Rol actualizado a ${nextRole.toUpperCase()}`);
+  }
+
+  async function adminToggleSuspendUser(userId, currentStatus) {
+    const nextStatus = currentStatus === 'suspended' ? 'active' : 'suspended';
+    const { error } = await sb.from('profiles').update({ status: nextStatus }).eq('id', userId);
+    if (error) {
+      showToast('❌ Error cambiando estado: ' + error.message);
+      return;
+    }
+    await refreshAdminFromSupabase();
+    showToast(`Estado actualizado: ${nextStatus}`);
+  }
+
+  function renderAdminRoutes() {
+    document.getElementById('admin-routes-list').innerHTML = appState.allRoutes.map(r => `
+      <div class="bg-white rounded-2xl p-3.5 border ${r.status === 'pending' ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200'} shadow-xs">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span>${r.emoji}</span>
+              <h4 class="font-extrabold text-xs text-slate-900">${r.name}</h4>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-0.5">${r.region} • ${r.distance} km • ${r.dbId ? '☁️ Supabase' : '📦 Catálogo Base'}</p>
+          </div>
+          <span class="text-[10px] font-black px-2 py-0.5 rounded-full ${r.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-200 text-amber-900'}">
+            ${r.status === 'approved' ? 'Publicada' : 'Pendiente'}
+          </span>
+        </div>
+
+        <div class="mt-2.5 pt-2 border-t border-slate-100 flex gap-2">
+          ${r.status !== 'approved' && r.dbId ? `
+            <button onclick="adminApproveRoute(${r.dbId})" class="flex-1 py-1.5 rounded-xl bg-emerald-600 text-white font-black text-[11px]">
+              ✔ Aprobar en Mapa
+            </button>
+          ` : ''}
+          <button onclick="downloadRealGpxFile('${r.id}')" class="py-1.5 px-2.5 rounded-xl bg-amber-100 text-amber-900 font-extrabold text-[11px]">
+            📥 GPX
+          </button>
+          ${r.dbId ? `
+            <button onclick="adminDeleteRoute(${r.dbId})" class="py-1.5 px-3 rounded-xl bg-rose-50 text-rose-600 font-extrabold text-[11px]">
+              Eliminar
+            </button>
+          ` : ''}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  async function adminApproveRoute(dbId) {
+    const { error } = await sb.from('routes').update({ status: 'approved' }).eq('id', dbId);
+    if (error) {
+      showToast('❌ Error aprobando ruta: ' + error.message);
+      return;
+    }
+    await refreshAdminFromSupabase();
+    showToast('🌍 ¡Ruta aprobada y visible en el mapa público!');
+  }
+
+  async function adminDeleteRoute(dbId) {
+    const { error } = await sb.from('routes').delete().eq('id', dbId);
+    if (error) {
+      showToast('❌ Error eliminando ruta: ' + error.message);
+      return;
+    }
+    await refreshAdminFromSupabase();
+    showToast('🗑️ Ruta eliminada de Supabase');
+  }
+
+  async function createOfficialRouteFromAdmin() {
+    const profile = appState.currentProfile;
+    const title = document.getElementById('adm-nr-name').value.trim();
+    const region = document.getElementById('adm-nr-region').value.trim() || 'Guatemala';
+    const difficulty = document.getElementById('adm-nr-diff').value;
+    const distance_km = parseFloat(document.getElementById('adm-nr-dist').value) || 8.5;
+    const maxAltitude = parseInt(document.getElementById('adm-nr-alt').value, 10) || 2800;
+    const lat = parseFloat(document.getElementById('adm-nr-lat').value) || 15.0431;
+    const lng = parseFloat(document.getElementById('adm-nr-lng').value) || -91.9033;
+
+    if (!title) {
+      showToast('Escribe el nombre de la ruta');
+      return;
+    }
+
+    const coords = [
+      [lat, lng, maxAltitude - 600],
+      [lat + 0.008, lng + 0.007, maxAltitude - 300],
+      [lat + 0.016, lng + 0.015, maxAltitude]
+    ];
+
+    const { error } = await sb.from('routes').insert([{
+      title,
+      region,
+      distance_km,
+      elevation_gain: Math.round(distance_km * 85),
+      difficulty,
+      coords,
+      status: 'approved',
+      created_by: profile?.id || null
+    }]);
+
+    if (error) {
+      showToast('❌ Error guardando en Supabase: ' + error.message);
+      return;
+    }
+
+    closeModal('admin-new-route-modal');
+    await refreshAdminFromSupabase();
+    showToast(`⛰️ Ruta "${title}" publicada en Supabase`);
+  }
+
+  function renderAdminMonetization() {
+    document.getElementById('adm-challenge-title').value = appState.sponsoredChallenge.title;
+    document.getElementById('adm-challenge-sponsor').value = appState.sponsoredChallenge.sponsor;
+    document.getElementById('adm-challenge-goal').value = appState.sponsoredChallenge.goalKm;
+
+    const listEl = document.getElementById('admin-bookings-list');
+    if (!appState.bookings.length) {
+      listEl.innerHTML = `<p class="text-xs text-slate-400">Sin reservas aún en esta sesión.</p>`;
+      return;
+    }
+    listEl.innerHTML = appState.bookings.map(b => `
+      <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+        <div>
+          <p class="text-xs font-extrabold text-slate-900">${b.userName} → ${b.routeName}</p>
+          <p class="text-[10px] text-slate-500">Guía: ${b.guideName} • WhatsApp: ${b.whatsapp} • Comisión: <strong>$${(b.price * 0.2).toFixed(2)}</strong></p>
+        </div>
+        ${b.status !== 'confirmed'
+          ? `<button onclick="adminConfirmBooking('${b.id}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white font-black text-[10px]">Confirmar</button>`
+          : `<span class="text-[10px] font-black text-emerald-700 bg-emerald-100 px-2 py-1 rounded-lg">Cobrada ✔</span>`
+        }
+      </div>
+    `).join('');
+  }
+
+  function adminConfirmBooking(bookingId) {
+    const bk = appState.bookings.find(b => b.id === bookingId);
+    if (!bk) return;
+    bk.status = 'confirmed';
+    renderAdminDashboardUI();
+    showToast('💰 Comisión de reserva confirmada');
+  }
+
+  function saveAdminSponsoredChallenge() {
+    appState.sponsoredChallenge.title = document.getElementById('adm-challenge-title').value.trim() || 'Desafío Mensual';
+    appState.sponsoredChallenge.sponsor = document.getElementById('adm-challenge-sponsor').value.trim() || 'Marca Outdoor';
+    appState.sponsoredChallenge.goalKm = parseInt(document.getElementById('adm-challenge-goal').value, 10) || 30;
+    showToast('🔥 Reto patrocinado actualizado');
+  }
+
+  // =========================================================================
+  // 9. NAVEGACIÓN ENTRE PESTAÑAS DEL SENDERISTA Y UTILIDADES
+  // =========================================================================
+  function switchTab(tabName) {
+    ['explorar', 'feed', 'grabar', 'perfil'].forEach(v => {
+      const el = document.getElementById(`view-${v}`);
+      if (v === tabName) {
+        el.classList.remove('hidden');
+        if (v === 'grabar') el.classList.add('flex');
+      } else {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+    });
+
+    ['explorar', 'feed', 'perfil'].forEach(t => {
+      const btn = document.getElementById(`nav-${t}`);
+      const pill = btn.querySelector('.tab-pill');
+      btn.className = 'nav-tab flex-1 py-1 rounded-2xl flex flex-col items-center gap-0.5 text-slate-400 font-bold transition';
+      pill.className = 'tab-pill px-3.5 py-1 rounded-xl';
+      if (t === tabName) {
+        btn.classList.remove('text-slate-400', 'font-bold');
+        btn.classList.add('text-emerald-600', 'font-extrabold');
+        pill.classList.add('bg-emerald-100', 'text-emerald-600');
+      }
+    });
+
+    if (tabName === 'explorar' && exploreMap) setTimeout(() => exploreMap.invalidateSize(), 100);
+    if (tabName === 'grabar') { initRecordMap(); setTimeout(() => recordMap.invalidateSize(), 100); }
+    if (tabName === 'feed') { renderSponsoredChallengeBanner(); renderStravaFeed(); }
+    if (tabName === 'perfil') updateProfileAndHeaderStats();
+  }
+
+  function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+  function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+  function fireCelebrationConfetti() {
+    if (typeof confetti === 'function') {
+      confetti({ particleCount: 70, spread: 68, origin: { y: 0.65 }, colors: ['#F97316', '#10B981', '#FACC15', '#0EA5E9'] });
+    }
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.remove('opacity-0');
+    toast.classList.add('opacity-100');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.classList.remove('opacity-100');
+      toast.classList.add('opacity-0');
+    }, 2800);
+  }
+
+  window.onload = function () {
+    initApp();
+  };
+</script>
+</body>
+</html>
